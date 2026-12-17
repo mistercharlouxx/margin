@@ -1,0 +1,49 @@
+/* Only reserve space while the panel is docked. */
+html:is([data-margin-study="right"], [data-margin-study="left"]) body {
+  width: calc(100% - var(--margin-space)) !important;
+  max-width: calc(100% - var(--margin-space)) !important;
+}
+html[data-margin-study="right"] body {
+  margin-right: var(--margin-space) !important;
+  margin-left: 0 !important;
+}
+html[data-margin-study="left"] body {
+  margin-left: var(--margin-space) !important;
+  margin-right: 0 !important;
+}
+html[data-margin-study] [data-margin-fit] {
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  max-width: min(100%, var(--margin-fit-width)) !important;
+}
+html[data-margin-study] [data-margin-fit="shift"] {
+  left: var(--margin-fit-left) !important;
+}
+
+/* The lightweight shell sizes these rows against the entire viewport.
+   Keep the navigation column accessible on the far left. */
+html[data-margin-study="left"] body:has(#web-mobile-root) {
+  margin-left: 0 !important;
+}
+html[data-margin-study="right"] #web-mobile-root :is(footer:has(#mobile-composer-prompt), [data-app-shell] header, main[data-slot="conversation"]) {
+  box-sizing: border-box !important;
+  padding-right: calc(var(--margin-space) + 32px) !important;
+}
+html[data-margin-study="left"] #web-mobile-root :is(footer:has(#mobile-composer-prompt), [data-app-shell] header, main[data-slot="conversation"]) {
+  box-sizing: border-box !important;
+  padding-left: calc(var(--margin-space) + 18px) !important;
+}
+
+html[data-margin-study="bottom"] main {
+  padding-bottom: var(--margin-space) !important;
+}
+html[data-margin-study="bottom"] #web-mobile-root footer:has(#mobile-composer-prompt) {
+  bottom: var(--margin-space) !important;
+}
+html[data-margin-study="bottom"] #web-mobile-root main {
+  padding-bottom: calc(var(--margin-space) + 120px) !important;
+}
+::highlight(margin-study-quote) {
+  background-color: rgba(239, 190, 48, .29);
+  color: inherit;
+}

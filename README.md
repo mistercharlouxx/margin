@@ -1,0 +1,32 @@
+# Margin
+
+A Chrome extension for studying in ChatGPT. Highlight a passage, ask a follow-up, and read the answer in a sidebar while the lesson stays in view.
+
+![Margin demo showing a highlighted lesson, a follow-up reply in the sidebar, and the Listen menu](assets/demo.gif)
+
+*The demo runs the extension against a local sample lesson.*
+
+## Install in Chrome
+
+1. Download and extract [Margin 2.4](Margin-2.4.zip).
+2. Open `chrome://extensions` and enable **Developer mode**.
+3. Disable any older copy of Margin. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
+4. Refresh your ChatGPT tab and press **Alt + Shift + M** or click the Margin toolbar icon.
+
+To install from source, load the [extension](extension/) folder. See the [installation and shortcuts guide](extension/INSTALL.txt) for more details.
+
+## Study in the same tab
+
+- **Ask about a passage.** Highlight text and choose **Ask Margin**, or press **Alt + Shift + A**. Review the question before sending.
+- **Keep reading while ChatGPT answers.** The reply streams into Margin. Use **Jump to passage** whenever you want to return to the original highlight.
+- **Listen.** Read the full lesson, selected passage, latest reply, or loaded conversation aloud. Pause, resume, and stop from the sidebar.
+- **Dictate and review.** Hold the microphone to dictate. You can edit the transcript before sending.
+- **Arrange the workspace.** Resize the sidebar, dock it to either side or the bottom, or float it over the page.
+
+## How it works
+
+Margin uses the ChatGPT composer and the model selected in your current tab. Questions sent through Margin appear in that conversation. The extension requires no separate API key.
+
+Chrome provides speech synthesis and dictation. Dictation may send audio to Chrome’s speech recognition service. Read-aloud covers the text currently available on the page. Sidebar position and size are saved locally.
+
+Margin depends on ChatGPT’s page structure. If a reply fails to appear, **Show latest reply** can display the latest answer from the chat without resending the question.

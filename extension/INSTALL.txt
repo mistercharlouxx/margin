@@ -1,0 +1,102 @@
+Margin 2.4  ·  Study workspace for ChatGPT
+
+Install or update in desktop Chrome
+
+1. Unzip Margin-2.4.zip. Keep the extracted folder on your laptop.
+2. Enter chrome://extensions in Chrome’s address bar.
+3. Turn on Developer mode, click Load unpacked and select the folder
+   containing manifest.json. If an older Margin is installed, disable its
+   card first so only one copy runs.
+4. Check that the enabled card says 2.4.0. Refresh your ChatGPT tab.
+   The Listen button at the top of Margin confirms the new version is running.
+
+Study in one tab
+
+Click the Margin M in Chrome or press Alt + Shift + M. In an empty
+sidebar, highlight a passage in the lesson to attach it. Check the
+quote before sending. You can also ask a question without a passage.
+
+To see an answer ChatGPT has already given you, click Show latest reply
+in an empty sidebar. This displays a copy without sending a message.
+
+When you send from Margin, ChatGPT adds the question and reply to the
+same conversation. Keep reading or scroll at your own pace. If the reply
+is slow to appear, Show latest reply lets you preview the most recent
+answer in this chat. Check that it answers your question before resending.
+
+Listen
+
+Open Listen in the header and choose what to read aloud.
+
+• Full lesson reads the entire response containing your selection, or
+  the response in view if you haven’t attached a passage.
+• Selected passage reads the highlighted or pasted text.
+• Latest reply reads the last Margin answer or the latest ChatGPT reply.
+• Whole conversation reads the messages currently loaded on the page,
+  including your questions. Unloaded history and images aren't read.
+
+Use the controls above the question box to pause, resume or stop.
+Reading aloud uses Chrome's voices and needs no microphone permission.
+
+Additional controls
+
+• With Margin closed, highlight text and click Ask Margin or press
+  Alt + Shift + A. ChatGPT's own “Ask in side chat” is separate.
+• If the highlight doesn't appear, right-click the selected text and
+  choose Ask Margin about this. You can also copy the text and paste
+  it into the optional passage box. Use × beside the quote to remove it.
+  Jump to passage requires a link to the original text on the page.
+
+• Side chat lets you type a question or choose a suggested prompt to edit.
+• Voice assistant reads new replies aloud. Hold the microphone to dictate,
+  release it, review the text and click the arrow to send. If Chrome asks
+  for microphone access, allow it and hold again. You can always type.
+• Switch modes at the top. Your passage, draft and replies stay together.
+• Margin uses the model already selected in your ChatGPT tab. If you see
+  “This chat’s model”, you can still send. Change models in ChatGPT’s picker.
+• Click Selected passage to fold or expand the text. Jump to passage
+  returns to your highlight. Close with × and reopen using the M icon.
+  Changing chats or refreshing clears the panel.
+
+If ChatGPT changes its input
+
+If Margin fills the input but cannot press Send, check the text and
+click Send in ChatGPT. If Margin cannot identify the input, use “Copy
+prompt & follow reply” and paste it into ChatGPT in the same tab.
+Send the text unchanged so Margin can match the response. Stop waiting
+ends tracking only. Check the conversation before resending.
+
+Arrange the workspace
+
+Drag the title to either side or the bottom to dock. Drop it elsewhere
+to float. Drag the divider or floating corner to resize. Double-click
+the divider to restore its default size. The layout button also lets you
+pick a position and reset the layout. Narrow windows use the bottom dock.
+
+Shortcuts
+
+Hold Alt + Shift (Option + Shift on Mac) with one of these keys.
+
+A   Ask about a selection        M   Show or hide Margin
+S   Switch chat or voice         Q   Focus the question
+V   Hold to dictate              P   Open the model picker
+L   Read reply or stop           J   Jump to the passage
+R   Read the full lesson
+1   Dock left                    2   Dock right
+3   Dock below                   4   Float
+K   Show all shortcuts
+
+Press Ctrl + Enter (Command + Enter on Mac) in the question field to send.
+Press Esc to dismiss a menu or close Margin while the panel has focus.
+
+Your data
+
+Send posts your selection and question in the current ChatGPT conversation.
+Margin shows text replies. Generated images stay in the main conversation.
+Save or clear drafts in ChatGPT’s main composer before sending from Margin.
+If a reply is missing, check the last message before sending again.
+
+The context menu permission adds Ask Margin about this on chatgpt.com.
+Margin stores panel size and position locally in Chrome. It uses ChatGPT’s
+on-page controls without an API key. Chrome’s speech recognition uses your
+browser language and may send audio to its speech service.
