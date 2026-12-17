@@ -23,7 +23,8 @@
     if (/^(chatgpt said|chatgpt|assistant):?$/i.test(heading?.textContent.trim())) return "assistant";
     if (node.hasAttribute("data-user-message-copy") || node.querySelector("[data-user-message-copy]")) return "user";
     if (node.hasAttribute("data-assistant-markdown") || node.querySelector("[data-assistant-markdown],.markdown")) return "assistant";
-    if (node.querySelector(".whitespace-pre-wrap")) return "user";
+    if (node.querySelector('[aria-label*="Good response" i], [aria-label*="Read aloud" i]')) return "assistant";
+    if (node.querySelector(".whitespace-pre-wrap") && !node.querySelector("pre,table,.katex")) return "user";
   }
   const messageId = node => node.dataset.messageId || node.dataset.turnId || node.id;
   const normalize = s => s.replace(/[\s\u200b]+/gu, " ").trim();
@@ -95,7 +96,7 @@
     // children. Count it once, using the outermost identifiable message.
     const found = [];
     for (const node of document.querySelectorAll(messages)) {
-      if (found.at(-1)?.contains(node) || node.closest('[hidden], [aria-hidden="true"]')) continue;
+      if (found.at(-1)?.contains(node) || node.closest('aside,nav,[role=dialog],[role=navigation],[data-testid*=side-chat],[hidden],[aria-hidden=true]')) continue;
       if (role(node)) found.push(node);
     }
     return found;
@@ -208,11 +209,19 @@
         const fallback = !reply && tracker.following(echo || all[user]);
         if (fallback) reply = fallback.reply;
         if ((nextUser >= 0 || fallback?.conflict) && !reply) return finish("A different message followed your question. Check the conversation.");
+        // The answer may live outside the prompt list. Require a fresh node
+        // after the exact echo and never cross another user turn.
+        if (!reply && nextUser < 0 && !fallback?.conflict) {
+          const candidate = transcript.latestNode();
+          const source = echo || all[user];
+          if (candidate && isNew(candidate) && !candidate.contains(source) && !source.contains(candidate) &&
+              (source.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING)) reply = candidate;
+        }
         const text = fallback?.text || transcript.answer(reply);
         if (text && text !== output && !/^(?:thinking|working|loading|generating)[. …]*$/i.test(text)) {
           output = text;
           lastChange = now;
-          update(output);
+          update(output, reply);
         }
         const streaming = find(stops) || reply?.hasAttribute("data-message-streaming") ||
           reply?.querySelector(".result-streaming") || reply?.closest(".result-streaming");

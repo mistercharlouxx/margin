@@ -3,7 +3,7 @@
   const region = "[data-conversation-transcript], main, [role=main], [data-slot=conversation]";
   const skip = [
     "margin-study","nav","aside","header","footer","form","input","textarea","select",
-    "button","script","style","noscript","template","svg","canvas","iframe","dialog",
+    "button","script","style","noscript","template","svg","canvas:not([aria-label])","iframe","dialog",
     "[contenteditable]:not([contenteditable=false])","[role=textbox]","[role=navigation]",
     "[role=button]","[role=toolbar]","[role=dialog]","[role=menu]","[role=search]","[role=tooltip]",
     "[hidden]","[aria-hidden=true]","[inert]",".sr-only","[data-message-author]",
@@ -16,7 +16,12 @@
   const label = /^(?:You said|ChatGPT said|You|ChatGPT):\s*/i;
   const key = text => text.normalize("NFKC").replace(/[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/gu, "")
     .replace(/[“”„‟]/gu, '"').replace(/[‘’]/gu, "'");
-  const rendered = n => !n.closest(skip) && n.getClientRects().length && getComputedStyle(n).visibility !== "hidden";
+  const rendered = n => !n.closest(skip) &&
+    (n.getClientRects().length || getComputedStyle(n).display === "contents") &&
+    getComputedStyle(n).visibility !== "hidden";
+  const actions = '[aria-label*="copy response" i], [aria-label*="good response" i], [aria-label*="bad response" i], [aria-label*="read aloud" i], [data-testid*="good-response"], [data-testid*="bad-response"]';
+  const content = prose + "," + blocks + "," + marginContent.special;
+  const isUser = node => node.closest('[data-message-author-role=user],[data-turn=user],[data-message-role=user],[data-role=user],[data-user-message-copy],[data-author-role=user],[data-testid=user-message]');
 
   // Preserve inline formatting and paragraph breaks, but don't include copy
   // buttons, controls, hidden labels, sidebar titles or the student's draft.
@@ -37,12 +42,33 @@
     collect(node);
     return result.join("").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   }
+  function bodyOf(node) {
+    // A single answer can have several prose regions interspersed with
+    // separate tables, figures, code blocks and display equations.
+    const areas = [...node.querySelectorAll(prose)].filter(n => !n.closest(skip));
+    if (areas.length === 1 && ![...node.querySelectorAll(content)].some(n =>
+        !n.closest(skip) && !areas[0].contains(n) && !n.contains(areas[0]))) return areas[0];
+    return node;
+  }
   function answer(node) {
     if (!node) return "";
-    const areas = [...node.querySelectorAll(prose)].filter(n => !n.closest(skip));
-    if (areas.length) return areas.filter(n => !areas.some(other => other !== n && other.contains(n)))
-      .map(textOf).filter(Boolean).join("\n\n");
-    return textOf(node).replace(/^ChatGPT said:\s*/i, "");
+    const body = bodyOf(node);
+    if (body.matches(marginContent.special) || body.querySelector(marginContent.special)) {
+      return marginContent.capture(body).speech;
+    }
+    return textOf(body).replace(/^ChatGPT said:\s*/i, "");
+  }
+
+  function display(element, node, text) {
+    const body = node && bodyOf(node);
+    const rich = body && (body.matches(content) || body.querySelector(content));
+    element.classList.toggle("rich", Boolean(rich));
+    if (!rich) {
+      element.textContent = text;
+      return;
+    }
+    const preview = marginContent.capture(body);
+    element.replaceChildren(preview.text ? preview.fragment : text);
   }
 
   // Match a whole question, including its quoted passage. A single user bubble
@@ -136,13 +162,13 @@
           if (previous.has(s) && !changed.has(s)) return;
           const tagged = s.matches(messages) ? s : s.querySelector(messages);
           if (role(s) === "user" || (tagged && role(tagged) === "user")) return {conflict:true};
-          if (!tagged && !s.matches(prose + "," + blocks) && !s.querySelector(prose + "," + blocks) &&
+          if (!tagged && !s.matches(content) && !s.querySelector(content) &&
               !s.matches("[dir=auto]") && !s.querySelector("[dir=auto]") &&
               !(n === echo && s.matches("div,section,article") && !s.matches("[role]") && !s.querySelector("input,button")) &&
               !s.querySelector('[aria-label*="Good response" i], [aria-label*="Read aloud" i]')) return;
           return {reply:s, text:value};
         }
-        if (n.parentElement?.querySelector("textarea,[contenteditable=true]")) break;
+        if (n.matches("article,[data-turn],[data-message-author-role]") && n.parentElement?.matches(region)) break;
       }
     }
     return { findEcho, following, stop() { observer.disconnect(); } };
@@ -191,14 +217,41 @@
   function lesson(item) {
     if (item?.lesson && !item.root?.isConnected) return item.lesson;
     const root = lessonRoot(item?.root?.isConnected ? item.root : focus());
-    return textOf(root);
+    return readable(root);
   }
-  function latest() {
-    const last = turns().findLast(n => role(n) === "assistant" && rendered(n));
-    if (last) return answer(last);
-    const root = document.querySelector(region) || document.body;
-    const node = [...root.querySelectorAll(prose + ", p, pre, li")].findLast(rendered);
-    return textOf(lessonRoot(node));
+  // Some workspaces omit role attributes and even paragraph tags. The
+  // response actions, when present, delimit a complete anonymous answer.
+  function actionBody(button) {
+    for (let n = button.parentElement; n && n !== document.body && !n.matches(region); n = n.parentElement) {
+      if (n.querySelector("textarea,[contenteditable=true]") || n.querySelectorAll('[role=toolbar]').length > 1) break;
+      if (!rendered(n) || isUser(n)) continue;
+      if (textOf(n)) return n;
+    }
+  }
+
+  function latestNode() {
+    const root = document.querySelector("[data-conversation-transcript]") || document.querySelector(region) || document.body;
+    const tagged = turns().findLast(n => role(n) === "assistant" && rendered(n) && answer(n));
+    const action = [...root.querySelectorAll(actions)].findLast(n => !n.closest("aside,nav,dialog,[hidden],[inert]"));
+    const actionRoot = action && actionBody(action);
+    if (actionRoot && (!tagged || (!tagged.contains(actionRoot) && !actionRoot.contains(tagged) &&
+        (tagged.compareDocumentPosition(actionRoot) & Node.DOCUMENT_POSITION_FOLLOWING)))) return actionRoot;
+    if (tagged) return tagged;
+    const candidates = [...root.querySelectorAll(content + ",[dir=auto],article")];
+    const node = candidates.findLast(n => rendered(n) && !isUser(n) && textOf(n));
+    if (node) return lessonRoot(node);
+    if (root !== document.body) {
+      return [...root.querySelectorAll("div")].findLast(n =>
+        !n.querySelector("textarea,input,[contenteditable=true]") && !isUser(n) &&
+        !n.closest('[role=status],[aria-live],[class*="disclaimer"]') && rendered(n) &&
+        [...n.childNodes].some(c => c.nodeType === 3 && c.data.trim()));
+    }
+  }
+  function latest() { return answer(latestNode()); }
+  function readable(root) {
+    if (!root) return "";
+    return root.querySelector(marginContent.special) || root.matches(marginContent.special)
+      ? marginContent.capture(root).speech : textOf(root);
   }
   function conversation(item) {
     const anchor = item?.root?.isConnected ? item.root : focus();
@@ -215,7 +268,7 @@
         if (/auto|scroll/.test(getComputedStyle(root).overflowY)) break;
       }
     }
-    return textOf(root);
+    return readable(root);
   }
-  globalThis.marginTranscript = { textOf, answer, follow, focus, key, lesson, latest, conversation };
+  globalThis.marginTranscript = { skip, latestNode, display, textOf, answer, follow, focus, key, lesson, latest, conversation };
 })();

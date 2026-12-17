@@ -10,6 +10,46 @@
   let pending;
   let lastReply = "";
   let offerLatest = false;
+  let latestPreview;
+  let latestTimer;
+  let latestText = "";
+  const changes = new MutationObserver(() => {
+    if (pending || passage || latestTimer || ui.panel.hidden) return;
+    latestTimer = setTimeout(() => {
+      latestTimer = null;
+      syncLatest();
+    }, 140);
+  });
+
+  function stopPreview() {
+    changes.disconnect();
+    clearTimeout(latestTimer);
+    latestTimer = null;
+  }
+
+  function removePreview() {
+    if (!latestPreview) return;
+    latestPreview.closest("section").remove();
+    latestPreview = null;
+    latestText = lastReply = "";
+  }
+
+  function syncLatest() {
+    if (location.pathname !== path || pending || passage || ui.panel.hidden || offerLatest) return;
+    const source = marginTranscript.latestNode();
+    const text = marginTranscript.answer(source);
+    if (!text || text === latestText || text === lastReply) return;
+    if (!latestPreview) {
+      latestPreview = ui.addTurn("");
+      const label = latestPreview.closest("section").querySelector(".question");
+      label.className = "fromChat";
+      label.textContent = "Latest reply";
+      ui.thread.scrollTop = latestPreview.offsetTop - ui.thread.offsetTop;
+    }
+    marginTranscript.display(latestPreview, source, text);
+    latestText = lastReply = text;
+    refresh();
+  }
 
   const voice = createStudyVoice({
     mic: ui.mic,
@@ -64,7 +104,7 @@
     ui.read.hidden = !lastReply || Boolean(pending);
     ui.panel.toggleAttribute("data-busy", Boolean(pending));
     const hasTurns = Boolean(ui.thread.querySelector("section"));
-    ui.showLatest.hidden = !offerLatest && Boolean(pending || passage || hasTurns || ui.manualText.value || ui.question.value);
+    ui.showLatest.hidden = !offerLatest;
     ui.starters.hidden = !passage || hasTurns || Boolean(ui.question.value) || ui.panel.dataset.mode === "voice";
     const placeholder = hasTurns ? "Ask a follow-up…" : passage || ui.manualText.value.trim() ? "Ask about this passage…" : "Ask a question…";
     ui.question.placeholder = ui.panel.dataset.mode === "voice" ? "Review or type your question…" : placeholder;
@@ -82,6 +122,8 @@
   }
 
   function reset() {
+    stopPreview();
+    removePreview();
     offerLatest = false;
     endRequest();
     reading.release();
@@ -158,7 +200,7 @@
     // An empty, open sidebar can preview the first highlight immediately.
     // Don't steal focus, dismiss ChatGPT's menu or replace an existing thread.
     if (!ui.panel.hidden && !passage && !ui.manualText.value.trim() &&
-        !ui.thread.querySelector("section") && !ui.mic.matches('[aria-busy=true]')) {
+        !ui.thread.querySelector("section:not(:has(.fromChat))") && !ui.mic.matches('[aria-busy=true]')) {
       attach(current, false);
       return;
     }
@@ -197,6 +239,8 @@
     ui.reopen.hidden = true;
     if (!passage) showQuote(true);
     workspace.show();
+    syncLatest();
+    changes.observe(document.body, {subtree:true, childList:true, characterData:true});
     models.refresh();
     ui.question.focus({ preventScroll: true });
     refresh();
@@ -217,6 +261,7 @@
       dismissPopup();
       document.getSelection().removeAllRanges();
     }
+    removePreview();
     if (item.quote !== passage?.quote) {
       ui.thread.replaceChildren(ui.starters, ui.read);
       lastReply = "";
@@ -225,7 +270,9 @@
     passage = item;
     forgetSelection();
     ui.manualText.value = "";
-    ui.quote.textContent = passage.quote;
+    ui.quote.classList.toggle("rich", Boolean(item.formatted));
+    if (item.formatted) ui.quote.replaceChildren(item.formatted.fragment.cloneNode(true));
+    else ui.quote.textContent = passage.quote;
     showQuote(true);
     ui.source.scrollTop = 0;
     ui.quote.scrollTop = 0;
@@ -260,10 +307,12 @@
     forgetSelection();
     document.getSelection().removeAllRanges();
     reading.mark(null);
+    ui.quote.classList.remove("rich");
     ui.quote.textContent = ui.info.textContent = "";
     refresh();
   });
   function close() {
+    stopPreview();
     dismissPopup();
     voice.reset();
     models.reset();
@@ -323,7 +372,7 @@
     dismissPopup();
     const sources = marginTranscript;
     const [label, text] =
-      button === ui.readSelection ? ["Selected passage", passage?.quote || ui.manualText.value.trim()] :
+      button === ui.readSelection ? ["Selected passage", passage?.formatted?.speech || passage?.quote || ui.manualText.value.trim()] :
       button === ui.wholeChat ? ["Whole conversation", sources.conversation(passage)] :
       button === ui.latestReply ? ["Latest reply", lastReply || sources.latest()] :
       ["Full lesson", sources.lesson(passage)];
@@ -384,7 +433,7 @@
     if (message.type === "quote" && message.path === path && message.text?.trim()) {
       const current = reading.selectedPassage() || selection;
       const normalize = text => text.trim().replace(/\s+/gu, " ");
-      const item = current && normalize(current.quote) === normalize(message.text)
+      const item = current && (normalize(current.quote) === normalize(message.text) || normalize(current.selectedText || "") === normalize(message.text))
         ? current : { path, quote: message.text.trim() };
       if (pending) {
         if (ui.panel.hidden) open();
@@ -432,7 +481,8 @@
   ui.showLatest.addEventListener("click", () => {
     checkPath();
     if (ui.panel.hidden || ui.showLatest.hidden) return;
-    const text = marginTranscript.latest();
+    const source = marginTranscript.latestNode();
+    const text = marginTranscript.answer(source);
     if (!text) {
       ui.info.textContent = "No reply text is available in this tab yet.";
       return;
@@ -445,7 +495,8 @@
     const label = preview.closest("section").querySelector(".question");
     label.className = "fromChat";
     label.textContent = "Latest reply in this chat";
-    preview.textContent = lastReply = text;
+    marginTranscript.display(preview, source, text);
+    lastReply = text;
     ui.info.textContent = recovering ? "Showing the latest reply. Check it matches your question before sending again." : "";
     refresh();
     ui.thread.scrollTop += label.getBoundingClientRect().top - ui.thread.getBoundingClientRect().top - 14;
@@ -488,6 +539,7 @@
         showQuote(true);
       }
       lastReply = "";
+      removePreview();
       answer = ui.addTurn(question);
       if (ui.question.value.trim() === question) ui.question.value = "";
       ui.thread.scrollTop = ui.thread.scrollHeight;
@@ -495,13 +547,13 @@
       refresh();
     }
 
-    function update(text) {
+    function update(text, source) {
       offerLatest = false;
       ui.showLatest.hidden = true;
       ui.stopWaiting.hidden = true;
       const thread = ui.thread;
       const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 42;
-      answer.textContent = text;
+      marginTranscript.display(answer, source, text);
       lastReply = text;
       ui.info.textContent = "Answering…";
       if (atEnd) thread.scrollTop = thread.scrollHeight;

@@ -253,6 +253,27 @@
       }
       .response { margin-top: 22px }
       .answer { font-size: 16px; line-height: 1.55; white-space: pre-wrap }
+      .rich, #quote.rich { white-space: normal; min-width: 0; overflow-wrap: anywhere }
+      #thread section, .response { min-width: 0; max-width: 100% }
+      .rich :is(h1,h2,h3,h4,h5,h6) { font-size: 1.08em; line-height: 1.3; margin: 1.15em 0 .45em; letter-spacing: -.025em }
+      .rich :is(p,pre,ul,ol,dl,blockquote,figure,.tableScroll) { margin: .72em 0 }
+      .rich :is(ul,ol) { padding-inline-start: 1.45em }
+      .rich li { margin-block: .22em }
+      .rich blockquote { color: var(--reader); border-left: 2px solid var(--border); padding-inline-start: 12px }
+      .rich code { font: .9em/1.5 ui-monospace, Consolas, monospace; background: var(--subtle); border-radius: 4px; padding: 2px 4px }
+      .rich pre, .rich .tableScroll { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 10px }
+      .rich pre { padding: .8em; background: var(--subtle); white-space: pre; font-size: .94em }
+      .rich pre code { padding: 0 }
+      .rich table { border-collapse: collapse; width: 100%; font-size: .9em; line-height: 1.4; overflow-wrap: normal }
+      .rich th, .rich td { text-align: start; padding: .6em .7em; vertical-align: middle; border-bottom: 1px solid var(--line) }
+      .rich th { font-weight: 600; background: var(--subtle) }
+      .rich tr:last-child td { border-bottom: 0 }
+      .rich .equation { display: inline-block; vertical-align: middle; max-width: 100%; overflow-x: auto; white-space: nowrap; padding-block: .15em; scrollbar-width: thin }
+      .rich .equation.display { display: block; text-align: center; padding: .6em 0 }
+      .rich td .equation, .rich th .equation { overflow: visible; max-width: none }
+      .rich math { font-size: 1.08em; color: inherit }
+      .rich :first-child { margin-block-start: 0 }
+      .rich :last-child { margin-block-end: 0 }
       .answer[data-notice] { color: var(--muted); font-size: 14px }
       #panel[data-busy] section:last-of-type .answer::after {
         content: ""; display: inline-block; vertical-align: middle; margin-left: 4px;

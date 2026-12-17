@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Observing the Moon · Astronomy</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; color: #24292c; background: #fff; font: 16px/1.68 system-ui, sans-serif }
+    #workspace { display: flex; flex-direction: column; height: 100dvh }
+    header { display: flex; align-items: center; gap: .75rem; padding: 18px 30px; border-bottom: 1px solid #eee; font-size: 14px; font-weight: 500 }
+    header span { color: #7d8184; font-weight: 400 }
+    #scroller { overflow-y: auto; flex: 1; scrollbar-gutter: stable }
+    main { width: min(680px, calc(100% - 64px)); margin: 0 auto; padding: 36px 0 60px }
+    h1, h2, h3 { line-height: 1.25; letter-spacing: -.025em; font-weight: 640; color: #171d23 }
+    h1 { font-size: 2rem; margin: 1.8rem 0 1rem }
+    h2 { font-size: 1.55rem; margin: 2.45rem 0 .85rem }
+    p { margin: 0 0 1rem }
+    article { overflow-wrap: anywhere }
+    [data-message-author-role=user] { width: fit-content; max-width: 82%; margin: 2rem 0 2rem auto; padding: 12px 20px; background: #f3f5f6; border-radius: 20px 20px 4px; white-space: pre-wrap }
+    figure { display: flex; justify-content: space-evenly; gap: .5rem; margin: 1.4rem 0; padding: 24px 12px 20px; border-radius: 16px; background: #f2f5fa; color: #465364; font-size: 12px; font-weight: 500; text-align: center }
+    .phase { flex: 1 }
+    .moon { border-radius: 50%; width: min(54px, 85%); aspect-ratio: 1; margin: 0 auto 9px; background: #25334b; box-shadow: inset 0 0 0 1px #25334b15 }
+    .crescent { background: #fbc97b; box-shadow: inset -10px 0 #fbc97b; background-color: #25334b }
+    .quarter { background: linear-gradient(90deg, #25334b 50%, #fbc97b 50%) }
+    .gibbous { background: #fbc97b; box-shadow: inset 10px 0 #25334b }
+    .full { background: #fbc97b }
+    footer { padding: 16px 0 24px; box-shadow: 0 -12px 18px 3px #fff }
+    form { margin: auto; width: min(720px, calc(100% - 48px)); display: flex; gap: 12px; align-items: end; padding: 10px 12px 10px 20px; border: 1px solid #dfe1e4; border-radius: 24px; box-shadow: 0 4px 14px #192a4410 }
+    #prompt-textarea { flex: 1; min-height: 36px; max-height: 150px; overflow-y: auto; padding: 4px 0; outline: none; white-space: pre-wrap; overflow-wrap: anywhere }
+    #prompt-textarea:empty::after { content: 'Ask a question'; color: #82878e }
+    button { font: inherit; background: #263248; color: #fff; height: 36px; width: 36px; border-radius: 50%; border: 0; cursor: pointer; font-size: 20px }
+    button:disabled { background: #e4e6ea; color: #78818d; cursor: default }
+    ::selection { background: #d7e8ff }
+  </style>
+</head>
+<body>
+  <div id="workspace">
+    <header><span>Astronomy &nbsp; /</span><strong id="topic"></strong></header>
+    <div id="scroller">
+      <main></main>
+    </div>
+    <footer>
+      <form>
+        <div id="prompt-textarea" role="textbox" aria-label="Message" contenteditable="true" class="ProseMirror"></div>
+        <button type="submit" data-testid="send-button" aria-label="Send prompt" disabled>↑</button>
+        <button type="button" data-testid="stop-button" aria-label="Stop generating" hidden>■</button>
+      </form>
+    </footer>
+  </div>
+  <template id="moon">
+    <h1>Observing the Moon</h1>
+    <p>Start with a clear sky in the early evening. Look for the Moon, sketch its outline, and mark the direction of the sunset. Tomorrow, repeat the observation at the same time and from the same spot.</p>
+    <p>After a few days, your sketches should show two changes. The Moon shifts against the background of stars, and the bright part of its disk grows or shrinks. Both changes follow from the same motion.</p>
+    <h2>Light from the Sun</h2>
+    <p>Moonlight is sunlight reflected from rock and dust. If you could float above the north pole of the Moon, you would see a bright hemisphere facing the Sun and a dark hemisphere facing away.</p>
+    <p>The edge between day and night is called the terminator. Along this line, low sunlight casts long shadows from mountains and crater rims. Even a small pair of binoculars can reveal rough terrain that looks flat at full Moon.</p>
+    <p>Try the same thing with a flashlight and a crumpled sheet of paper. Shine the beam straight at the paper. Then lower the flashlight until the beam skims its surface and notice the shadows.</p>
+    <h2>One orbit around Earth</h2>
+    <p>The Moon moves eastward among the stars by about 13 degrees each day. Hold a fist at arm’s length to estimate 10 degrees. From night to night, the Moon moves a little more than that distance.</p>
+    <p>A trip around Earth measured against distant stars takes about 27.3 days. During this time, Earth travels part of its own orbit around the Sun. The Moon needs just over two more days to reach the same geometry with the Sun.</p>
+    <p>For observers on Earth, the interval from one new moon to the next averages about 29.5 days. This is the cycle you can trace in your sketches.</p>
+    <h2>From new moon to full moon</h2>
+    <p>At new moon, the Moon lies in roughly the same direction as the Sun. The bright side faces away from Earth. A sliver of light appears in the west a day or two later, just after sunset.</p>
+    <p>As the Moon moves along its orbit, that sliver grows. Astronomers call this change waxing. The diagrams below show the progression as seen from mid-northern latitudes.</p>
+    <h2>Why does the Moon change shape?</h2>
+    <p id="target">The Sun always illuminates half of the Moon. As the Moon orbits Earth, we see a changing fraction of that sunlit half.</p>
+    <figure aria-label="The waxing phases of the Moon">
+      <div class="phase"><div class="moon"></div>New moon</div>
+      <div class="phase"><div class="moon crescent"></div>Crescent</div>
+      <div class="phase"><div class="moon quarter"></div>First quarter</div>
+      <div class="phase"><div class="moon gibbous"></div>Gibbous</div>
+      <div class="phase"><div class="moon full"></div>Full moon</div>
+    </figure>
+    <p>At first quarter, the Moon has traveled a quarter of the way through its cycle. The Sun lights the Moon from the side, and half of the disk facing us looks bright.</p>
+    <p>About a week later, Earth lies roughly between the Sun and the Moon. We can see almost the entire sunlit hemisphere. This is the full moon.</p>
+    <h2>Where does Earth’s shadow fit in?</h2>
+    <p>The Moon’s orbit tilts about five degrees relative to Earth’s path around the Sun. Most months, the full moon passes above or below the shadow that Earth casts into space.</p>
+    <p>A lunar eclipse happens when the full moon crosses that shadow. Over several hours, a curved edge creeps across the lunar surface. During a total eclipse, light filtered through Earth’s atmosphere can turn the Moon copper red.</p>
+    <h2>Watching the Moon wane</h2>
+    <p>After full moon, the illuminated portion of the visible disk shrinks. This part of the cycle is called waning. Each night the Moon rises later, eventually appearing around midnight at last quarter.</p>
+    <p>Late in the cycle, look toward the east before sunrise for a thin crescent. You may see a faint glow across the rest of the disk. Sunlight reflected from Earth lights this part of the Moon. The effect is called earthshine.</p>
+    <h2>Predicting moonrise</h2>
+    <p>At full moon, the Moon sits across the sky from the Sun. As the Sun sets in the west, the Moon rises in the east. Around midnight, the full moon reaches its highest point for the night.</p>
+    <p>The next evening the Moon generally rises later. The average delay is about 50 minutes, although the exact interval varies with latitude, season, and the Moon’s position in its orbit.</p>
+    <h2>A small experiment</h2>
+    <p>In a dim room, set a lamp at eye level. Stand several steps away and hold a white ball at arm’s length just above your head. Keep your eyes on the ball as you turn slowly.</p>
+    <p>Begin with the ball between you and the lamp. Turn a quarter of the way around and pause. Compare the bright region you see with your sketch of the first quarter moon. Turn another quarter and look again.</p>
+    <p>Notice that the lamp stays in one place throughout the experiment. Your view of the illuminated surface changes as the ball moves around you.</p>
+    <h2>Check your understanding</h2>
+    <p>If you see a crescent moon in the west just after sunset, what should its shape be a week from now? Use your drawings to predict which way the bright edge will point and how high the Moon will be.</p>
+    <p>Next, imagine seeing the Moon high overhead at sunrise. Which phase is most likely? Draw the Sun, Earth, and Moon from above to check your answer.</p>
+  </template>
+  <template id="tides">
+    <h1>Reading the tides</h1>
+    <p>Watch the water level at a harbor wall for several hours. The tide rises, slows, and falls. Wind and waves add short bursts of movement to this longer pattern.</p>
+    <h2>The pull of the Moon</h2>
+    <p id="target">The Moon pulls more strongly on the near side of Earth than on the far side. This difference in gravity helps drive the tides.</p>
+    <p>Local coastlines, ocean depth, and the shape of the seafloor affect how high the water rises and how long it takes to recede.</p>
+    <h2>Spring and neap tides</h2>
+    <p>At full moon and new moon, the Sun and Moon work together to produce an especially large tidal range. At quarter moon, that range is usually smaller.</p>
+  </template>
+  <script>
+    const main = document.querySelector('main');
+    const scroller = document.querySelector('#scroller');
+    const editor = document.querySelector('#prompt-textarea');
+    const send = document.querySelector('[data-testid=send-button]');
+    const stop = document.querySelector('[data-testid=stop-button]');
+    let subject;
+    let timer;
+
+    function appendTurn(role) {
+      const article = document.createElement('article');
+      const index = main.childElementCount + 1;
+      article.dataset.testid = 'conversation-turn-' + index;
+      article.dataset.turn = role;
+      const message = document.createElement('div');
+      message.dataset.messageAuthorRole = role;
+      message.dataset.messageId = subject + '-' + index;
+      const content = document.createElement('div');
+      content.className = role === 'assistant' ? 'markdown prose' : 'whitespace-pre-wrap';
+      message.append(content);
+      article.append(message);
+      main.append(article);
+      return content;
+    }
+
+    function finish() {
+      clearTimeout(timer);
+      stop.hidden = true;
+      send.hidden = false;
+      send.disabled = !editor.innerText.trim();
+      main.querySelector('.result-streaming')?.classList.remove('result-streaming');
+    }
+
+    function loadLesson(id) {
+      subject = id === 'tides' ? 'tides' : 'moon';
+      window.sent = [];
+      editor.replaceChildren();
+      finish();
+      main.replaceChildren();
+      const template = document.getElementById(subject);
+      document.getElementById('topic').textContent = template.content.querySelector('h1').textContent;
+      appendTurn('user').textContent = subject === 'tides' ? 'How do tides work?' : 'Can you teach me about the phases of the Moon?';
+      appendTurn('assistant').append(template.content.cloneNode(true));
+      scroller.scrollTop = 0;
+    }
+
+    window.switchLesson = id => {
+      history.pushState({}, '', '/c/' + encodeURIComponent(id));
+      loadLesson(id);
+    };
+    const currentId = () => location.pathname.split('/').pop();
+    window.addEventListener('popstate', () => loadLesson(currentId()));
+    loadLesson(currentId());
+    editor.addEventListener('input', () => { send.disabled = !editor.innerText.trim() });
+    stop.addEventListener('click', finish);
+    document.querySelector('form').addEventListener('submit', event => {
+      event.preventDefault();
+      if (send.disabled || send.hidden) return;
+      const prompt = editor.innerText.trim();
+      window.sent.push(prompt);
+      appendTurn('user').textContent = prompt;
+      editor.replaceChildren();
+      send.disabled = true;
+      send.hidden = true;
+      stop.hidden = false;
+      scroller.scrollTop = scroller.scrollHeight;
+      let reply = 'Half of the Moon faces the Sun at any given time. At first quarter, we see the Moon from the side. Only half of the bright surface faces us, so the Moon looks like a semicircle. The name describes how far the Moon has traveled through its cycle.';
+      if (window.sent.length > 1) reply = 'Imagine holding a ball beside a lamp. Turn slowly with the ball in front of you. The lamp keeps shining on half of it, but your view changes as you turn. That is how the phases work.';
+      if (subject === 'tides') reply = 'Tides follow the difference in the Moon’s gravitational pull across Earth. The near side feels a stronger pull than the center, while the far side feels a weaker pull.';
+      const output = appendTurn('assistant');
+      output.classList.add('result-streaming');
+      const paragraph = document.createElement('p');
+      output.append(paragraph);
+      function stream(index) {
+        paragraph.textContent = reply.slice(0, Math.ceil(reply.length * index / 20));
+        scroller.scrollTop = scroller.scrollHeight;
+        if (index === 20) finish();
+        else timer = setTimeout(() => stream(index + 1), 150);
+      }
+      timer = setTimeout(() => stream(1), 100);
+    });
+  </script>
+</body>
+</html>

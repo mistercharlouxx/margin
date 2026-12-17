@@ -23,6 +23,12 @@
     const selection = document.getSelection();
     if (!selection?.rangeCount || selection.isCollapsed) return;
     const range = selection.getRangeAt(0).cloneRange();
+    // KaTeX puts the visible glyphs inside an aria-hidden duplicate.
+    // A selected glyph represents the whole expression.
+    const start = elementOf(range.startContainer)?.closest(".katex,math,mjx-container,[data-latex]");
+    const end = elementOf(range.endContainer)?.closest(".katex,math,mjx-container,[data-latex]");
+    if (start) range.setStartBefore(start.closest(".katex") || start);
+    if (end) range.setEndAfter(end.closest(".katex") || end);
     const element = elementOf(range.commonAncestorContainer);
     if (!element || element.getRootNode() !== document ||
         [range.startContainer, range.endContainer].some(node => elementOf(node)?.closest(excluded))) return;
@@ -39,7 +45,8 @@
     }
     if (!root || root === document.body || root === document.documentElement ||
         root.closest(excluded) || element.querySelector('[data-message-author-role=user], [data-turn=user], [data-message-role=user]')) return;
-    const quote = selection.toString().trim();
+    const formatted = marginContent.selection(range);
+    const quote = formatted?.text || selection.toString().trim();
     if (!quote) return;
     const id = messageId(root);
     const prefix = document.createRange();
@@ -47,7 +54,7 @@
     prefix.setEnd(range.startContainer, range.startOffset);
     const offset = prefix.toString().length;
     return {
-      path: location.pathname, root, id, range, quote, raw: range.toString(), offset,
+      path: location.pathname, root, id, range, quote, formatted, selectedText: selection.toString(), raw: range.toString(), offset,
       source: id ? null : root.textContent
     };
   }
