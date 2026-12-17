@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Margin – Study sidebar for ChatGPT",
   "description": "Ask about a passage, dictate questions and listen to replies while keeping your place in the same ChatGPT conversation.",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "permissions": ["storage", "contextMenus"],
   "action": { "default_title": "Show or hide Margin on ChatGPT" },
   "background": { "service_worker": "toolbar.js" },

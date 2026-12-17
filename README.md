@@ -8,7 +8,9 @@ A Chrome extension for studying in ChatGPT. Highlight a passage, ask a follow-up
 
 ## Install in Chrome
 
-1. Download and extract [Margin 2.5](https://github.com/mistercharlouxx/margin/raw/main/Margin-2.5.zip).
+If Chrome rejected `vendor/temml.min.js` in 2.5, extract 2.5.1 into a fresh folder and load that folder. Clicking Retry on the original download will keep using the old files.
+
+1. Download and extract [Margin 2.5.1](https://github.com/mistercharlouxx/margin/raw/main/Margin-2.5.1.zip).
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Disable any older copy of Margin. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Refresh your ChatGPT tab and press **Alt + Shift + M** or click the Margin toolbar icon.
@@ -26,7 +28,9 @@ To install from source, load the [extension](extension/) folder. See the [instal
 
 ## Browser tests
 
-With Python, Playwright and Chromium installed, run `python tests/outputs.py` from the repository root. Set `CHROMIUM_PATH` to your Chromium executable if needed. The suite uses a local lesson, simulated speech, and the content scripts listed in the extension manifest.
+Install Playwright with `python -m pip install playwright` and download Chrome for Testing with `python -m playwright install chromium --no-shell`. Run `python tests/install.py` to check the release ZIP against the source, load it in a fresh browser profile, and verify the extension starts and answers a question on an offline lesson.
+
+For the 28 additional rendering and conversation checks, run `python tests/outputs.py` from the repository root. Set `CHROMIUM_PATH` to your Chromium executable if needed. The suite uses a local lesson, simulated speech, and the content scripts listed in the extension manifest.
 
 ## How it works
 

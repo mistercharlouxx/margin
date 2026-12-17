@@ -1,13 +1,13 @@
-Margin 2.5  ·  Study workspace for ChatGPT
+Margin 2.5.1  ·  Study workspace for ChatGPT
 
 Install or update in desktop Chrome
 
-1. Unzip Margin-2.5.zip. Keep the extracted folder on your laptop.
+1. Unzip Margin-2.5.1.zip. Keep the extracted folder on your laptop.
 2. Enter chrome://extensions in Chrome’s address bar.
 3. Turn on Developer mode, click Load unpacked and select the folder
    containing manifest.json. If an older Margin is installed, disable its
    card first so only one copy runs.
-4. Check that the enabled card says 2.5.0. Refresh your ChatGPT tab.
+4. Check that the enabled card says 2.5.1. Refresh your ChatGPT tab.
    The Listen button at the top of Margin confirms the new version is running.
 
 Study in one tab
