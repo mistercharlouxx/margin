@@ -8,12 +8,12 @@ A Chrome extension for studying in ChatGPT. Highlight a passage, ask a follow-up
 
 ## Install in Chrome
 
-If Chrome rejected `vendor/temml.min.js` in 2.5, extract 2.5.1 into a fresh folder and load that folder. Clicking Retry on the original download will keep using the old files.
+**Updating from an older version?** Extract the ZIP to a fresh folder. Disable the old copy before you load 2.6.0 so two versions cannot run together.
 
-1. Download and extract [Margin 2.5.1](https://github.com/mistercharlouxx/margin/raw/main/Margin-2.5.1.zip).
+1. Download and extract [Margin 2.6.0](https://github.com/mistercharlouxx/margin/raw/main/Margin-2.6.0.zip).
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Disable any older copy of Margin. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
-4. Refresh your ChatGPT tab and press **Alt + Shift + M** or click the Margin toolbar icon.
+4. Refresh each open ChatGPT tab. Click the Margin icon, press **Option + Shift + M** on Mac, or use **Alt + Shift + M** on Windows and Linux.
 
 To install from source, load the [extension](extension/) folder. See the [installation and shortcuts guide](extension/INSTALL.txt) for more details.
 
@@ -26,11 +26,27 @@ To install from source, load the [extension](extension/) folder. See the [instal
 - **Dictate and review.** Hold the microphone to dictate. You can edit the transcript before sending.
 - **Arrange the workspace.** Resize the sidebar, dock it to either side or the bottom, or float it over the page.
 
+## What changed in 2.6.0
+
+- **Current answer.** Margin separates questions from replies even when ChatGPT groups a long conversation under one element. When a new question is waiting for an answer, the automatic preview clears the previous one.
+- **Mixed replies.** A reply can include several tables, paragraphs, illustrations and formulas. Where the browser permits, Margin shows a local preview of an already loaded image. Otherwise it uses descriptions and visible chart labels. Interactive tools stay in the main conversation.
+- **Panel visibility.** Margin reattaches the panel if the page removes it. It uses Chrome’s top layer where available and releases the reserved space if the dock would be off-screen.
+- **Typing and resizing.** Input stays local to the sidebar. Margin checks for changes to the current reply as it streams and reflows the lesson once when you release the divider.
+
 ## Browser tests
 
 Install Playwright with `python -m pip install playwright` and download Chrome for Testing with `python -m playwright install chromium --no-shell`. Run `python tests/install.py` to check the release ZIP against the source, load it in a fresh browser profile, and verify the extension starts and answers a question on an offline lesson.
 
 For the 28 additional rendering and conversation checks, run `python tests/outputs.py` from the repository root. Set `CHROMIUM_PATH` to your Chromium executable if needed. The suite uses a local lesson, simulated speech, and the content scripts listed in the extension manifest.
+
+Additional offline tests run individually from the repository root.
+
+| Command | Coverage |
+| --- | --- |
+| `python tests/latest.py` | Multi-turn replies, two tables, unmarked questions, recovery, pending replies, chat and tab isolation |
+| `python tests/laptop.py` | Chrome for Testing at 2× scaling with Mac keyboard settings, resize, context-menu messages, panel visibility and remounts |
+| `python tests/media.py` | Diagrams, grid cells, local thumbnails, media descriptions and safe math |
+| `python tests/latency.py` | Input to next frame on a 100-question lesson, including a streaming reply. Run separately from the other tests. |
 
 ## How it works
 
@@ -40,4 +56,4 @@ Chrome provides speech synthesis and dictation. Dictation may send audio to Chro
 
 Margin uses [Temml 0.14.1](https://github.com/ronkok/Temml) locally to display TeX formulas. [MIT license](extension/vendor/temml.LICENSE).
 
-Margin depends on ChatGPT’s page structure. If a reply fails to appear, **Show latest reply** can display the latest answer from the chat without resending the question.
+Margin depends on ChatGPT’s page structure. If a response is slow, **Show latest reply** checks for the answer to that question again. It waits when it cannot identify a match and never resends the prompt.

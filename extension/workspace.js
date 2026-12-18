@@ -6,7 +6,7 @@
   const portable = matchMedia("(max-width: 860px)");
 
   function viewport() {
-    const width = document.documentElement.clientWidth;
+    const width = Math.min(innerWidth, document.documentElement.clientWidth || innerWidth);
     const height = innerHeight;
     const shell = document.querySelector('#web-mobile-root main[data-slot="conversation"]');
     const rail = Math.max(0, Math.round(shell?.getBoundingClientRect().left || 0));
@@ -98,6 +98,7 @@
     let saved = false;
     let current;
     let shell;
+    let checkFrame;
     const shellResize = new ResizeObserver(() => {
       if (ui.panel.hidden || drag || !current || current.dock !== "left") return;
       const x = viewport().rail;
@@ -116,12 +117,54 @@
       storage?.set({ marginLayout: layout }).catch(() => {});
     }
 
+    function present() {
+      ui.mount();
+      ui.panel.hidden = false;
+      // The manual popover lives in Chrome's top layer. The page remains
+      // interactive and opening a ChatGPT menu doesn't close our sidebar.
+      if (ui.panel.showPopover && !ui.panel.matches(":popover-open")) {
+        try {
+          ui.panel.popover = "manual";
+          ui.panel.showPopover();
+        } catch {
+          ui.panel.removeAttribute("popover");
+        }
+      }
+    }
+
+    function verify() {
+      if (ui.panel.hidden || document.hidden || drag) return;
+      present();
+      const box = ui.panel.getBoundingClientRect();
+      if (box.width > 100 && box.height > 100 && box.left >= -1 && box.top >= -1 &&
+          box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1 &&
+          getComputedStyle(ui.panel).visibility === "visible") return;
+      // Never strand a blank gutter if a host style or viewport clips us.
+      releaseBounds();
+      root.removeAttribute("data-margin-study");
+      root.style.removeProperty("--margin-space");
+      ui.panel.removeAttribute("popover");
+      current = bounds({dock: "float"}, viewport());
+      ui.panel.dataset.dock = current.dock;
+      setBounds(ui.panel, current);
+    }
+    function scheduleCheck() {
+      cancelAnimationFrame(checkFrame);
+      checkFrame = requestAnimationFrame(verify);
+    }
+    ui.panel.addEventListener("toggle", () => {
+      if (!ui.panel.hidden && ui.panel.hasAttribute("popover")) scheduleCheck();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !ui.panel.hidden) show();
+    });
+
     function show() {
       const size = viewport();
       const rect = bounds(layout, size);
       const vertical = rect.dock !== "bottom";
       reflow(true, () => {
-        ui.panel.hidden = false;
+        present();
         ui.panel.dataset.dock = rect.dock;
         setBounds(ui.panel, rect);
         root.dataset.marginStudy = rect.dock;
@@ -146,15 +189,18 @@
       ui.resize.setAttribute("aria-valuemin", vertical ? 340 : Math.min(305, size.maxHeight));
       ui.resize.setAttribute("aria-valuemax", Math.round(vertical ? size.maxWidth : size.maxHeight));
       ui.resize.setAttribute("aria-valuenow", Math.round(vertical ? rect.w : rect.h));
+      scheduleCheck();
     }
 
     function hide() {
       cancel();
+      cancelAnimationFrame(checkFrame);
       shellResize.disconnect();
       shell = null;
       reflow(false, () => {
         releaseBounds();
         ui.panel.hidden = true;
+        if (ui.panel.hasAttribute("popover")) ui.panel.removeAttribute("popover");
         root.removeAttribute("data-margin-study");
         root.style.removeProperty("--margin-space");
       });
@@ -174,7 +220,8 @@
     }
 
     function resize(from, dx, dy) {
-      const { maxWidth, maxHeight, width, height } = viewport();
+      const size = drag?.size || viewport();
+      const { maxWidth, maxHeight, width, height } = size;
       if (from.dock === "bottom") {
         layout.height = clamp(from.h - dy, 305, maxHeight);
       } else if (from.dock === "float") {
@@ -185,7 +232,10 @@
       } else {
         layout.width = clamp(from.w + (from.dock === "right" ? -dx : dx), 340, maxWidth);
       }
-      show();
+      // Changing the app width rewraps every paragraph in the lesson.
+      // Resize the panel live, then reflow the app once on pointerup.
+      if (drag) setBounds(ui.panel, bounds(layout, size));
+      else show();
     }
 
     function start(event) {
@@ -197,7 +247,7 @@
       event.currentTarget.setPointerCapture(event.pointerId);
       drag = {
         moving, id: event.pointerId, startX: event.clientX, startY: event.clientY,
-        from: current, original: { ...layout }
+        from: current, size: viewport(), original: { ...layout }
       };
     }
 
@@ -210,7 +260,7 @@
       if (!drag.moving) return resize(drag.from, dx, dy);
 
       // Move the panel over the page, then reflow the lesson only once on drop.
-      const size = viewport();
+      const size = drag.size;
       const floating = bounds({ ...layout, dock: "float", x: drag.from.x + dx, y: drag.from.y + dy }, size);
       if (drag.from.dock === "bottom") {
         floating.x = clamp(event.clientX - floating.w / 2, gap, size.width - floating.w - gap);

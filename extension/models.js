@@ -51,10 +51,16 @@
     let trigger;
     let timer;
     let clickFrame;
-    const observer = new MutationObserver(sync);
+    const observer = new MutationObserver(() => sync(trigger));
+    const replacements = new MutationObserver(records => {
+      if (timer || trigger?.isConnected || document.hidden) return;
+      if (!trigger && !records.some(r => Array.from(r.addedNodes).some(el =>
+        el.nodeType === 1 && (el.matches(picker) || el.querySelector(picker))))) return;
+      timer = setTimeout(() => { timer = null; sync(); }, 180);
+    });
 
-    function sync() {
-      const current = findPicker();
+    function sync(existing) {
+      const current = existing?.isConnected ? existing : findPicker();
       if (current !== trigger) {
         observer.disconnect();
         trigger = current;
@@ -77,8 +83,8 @@
 
     function refresh() {
       sync();
-      // ChatGPT can replace the whole header. Only look for replacements while docked.
-      timer ??= setInterval(sync, 1200);
+      // Don't rescan the whole conversation on a fixed timer while typing.
+      replacements.observe(document.body, {subtree:true, childList:true});
     }
 
     function open() {
@@ -110,7 +116,8 @@
 
     function reset() {
       cancelAnimationFrame(clickFrame);
-      clearInterval(timer);
+      clearTimeout(timer);
+      replacements.disconnect();
       timer = undefined;
       observer.disconnect();
       trigger = undefined;

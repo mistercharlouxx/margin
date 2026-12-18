@@ -35,6 +35,11 @@
     // On some ChatGPT versions the text sits outside any author-tagged
     // message. The live range itself is sufficient to quote and scroll.
     let root = element.closest(messages);
+    if (root && !role(root)) {
+      // A shared article may span the entire conversation. Bind to the
+      // selected response before measuring offsets or reading a lesson.
+      root = marginChat.turns().find(row => row.contains(element)) || element;
+    }
     if (root && role(root) === "user") return;
     if (!root) {
       root = element.closest('article, [data-turn-id], .markdown, [role=article], [data-message-id]');
@@ -214,10 +219,7 @@
       // response need suppressing. Allow upward navigation immediately.
       if (settling && points.some(p => p.box.scrollTop < p.top - 1)) return remember();
       for (const {box, top} of points) {
-        // An instant request also cancels a compositor smooth-scroll that
-        // hasn't changed scrollTop yet. Waiting for the first delta can
-        // expose several frames of the automatic jump on a short chat.
-        if (box.scrollTop !== top || box.scrollHeight > box.clientHeight) move(box, top);
+        if (Math.abs(box.scrollTop - top) > .5) move(box, top);
       }
       if (!dirty) return;
       dirty = false;
@@ -233,15 +235,23 @@
       }
     }
 
-    // Resize callbacks run after ChatGPT's animation callbacks and before paint.
+    // ChatGPT can scroll in its own animation callback, after scroll events.
+    // A contained probe lets us correct that *after* layout, before paint.
+    // Sleep between bursts of activity and never force a stationary scroll.
     const probe = document.createElement("div");
     probe.style.cssText = "position:fixed;visibility:hidden;contain:strict;pointer-events:none;top:0;left:0;height:1px";
     marginPanel.host.shadowRoot.append(probe);
     const afterLayout = new ResizeObserver(restore);
     afterLayout.observe(probe);
-    function beforePaint() {
+    let activeUntil;
+    function beforePaint(now) {
       probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
-      frame = requestAnimationFrame(beforePaint);
+      frame = now < activeUntil ? requestAnimationFrame(beforePaint) : null;
+    }
+    function scheduleRestore() {
+      dirty = true;
+      activeUntil = performance.now() + 1100;
+      if (!frame) frame = requestAnimationFrame(beforePaint);
     }
 
     function advance(p, amount) {
@@ -250,7 +260,7 @@
       remember();
     }
     window.addEventListener("wheel", event => {
-      if (!inside(event) || event.ctrlKey || !event.deltaY) return;
+      if (!inside(event) || event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
       const p = primary();
       for (let node = event.target; node && node !== p.box; node = node.parentElement) {
         if (node.scrollHeight > node.clientHeight && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return;
@@ -283,10 +293,11 @@
       event.preventDefault();
       advance(p, steps[event.key]);
     }, options);
-    const changes = new MutationObserver(() => { dirty = true; restore(); });
+    const changes = new MutationObserver(scheduleRestore);
     changes.observe(document.body, { subtree: true, childList: true, characterData: true });
     document.addEventListener("scroll", restore, options);
-    beforePaint();
+    document.addEventListener("load", scheduleRestore, options);
+    scheduleRestore();
 
     function stop() {
       clearTimeout(timeout);
@@ -300,6 +311,7 @@
     holding = {
       remember, stop,
       release() {
+        if (controller.signal.aborted) return;
         restore();
         settling = true;
         // ChatGPT sometimes runs a last scroll when it mounts reply actions or a figure.

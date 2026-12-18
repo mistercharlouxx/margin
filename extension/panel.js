@@ -1,5 +1,9 @@
 (() => {
   const host = document.createElement("margin-study");
+  // An extension refresh can leave an inert shadow tree in the old tab.
+  for (const old of document.querySelectorAll("margin-study")) {
+    if (old.shadowRoot?.getElementById("panel")) old.remove();
+  }
   const shadow = host.attachShadow({ mode: "open" });
   const symbol = (drawing, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${drawing}</svg>`;
@@ -43,6 +47,15 @@
     <style>
       :host {
         all: initial;
+        /* ChatGPT can apply layout and clipping rules to the children of html.
+           This transparent surface must never consume clicks in the lesson. */
+        position: fixed !important; inset: 0 !important; margin: 0 !important;
+        display: block !important; visibility: visible !important; opacity: 1 !important;
+        width: auto !important; height: auto !important; transform: none !important;
+        pointer-events: none !important; z-index: 2147483647 !important;
+        overflow: visible !important; background: transparent !important;
+        content-visibility: visible !important; clip-path: none !important;
+        contain: none !important; filter: none !important;
         --page: var(--margin-page, #fff);
         --ink: var(--margin-ink, #0d0d0d);
         --surface: #fff;
@@ -110,10 +123,12 @@
       #ask svg { width: 18px; height: 18px }
       #reopen { right: 12px; bottom: 21%; padding: 10px }
       #panel {
+        inset: auto; margin: 0; border: 0; padding: 0; overflow: visible; color: inherit;
         display: flex; flex-direction: column; isolation: isolate;
         --pad: 22px; --head: 60px;
         background: var(--page); container-type: size; overscroll-behavior: contain;
       }
+      #panel::backdrop { pointer-events: none; background: transparent }
       #panel[data-dock=right] { border-left: 1px solid var(--line) }
       #panel[data-dock=left] { border-right: 1px solid var(--line) }
       #panel[data-dock=bottom] { border-top: 1px solid var(--line) }
@@ -264,10 +279,19 @@
       .rich pre, .rich .tableScroll { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 10px }
       .rich pre { padding: .8em; background: var(--subtle); white-space: pre; font-size: .94em }
       .rich pre code { padding: 0 }
-      .rich table { border-collapse: collapse; width: 100%; font-size: .9em; line-height: 1.4; overflow-wrap: normal }
+      .rich .tableScroll { scrollbar-width: thin; overscroll-behavior-inline: contain }
+      .rich table { border-collapse: collapse; width: 100%; font-size: .9em; line-height: 1.4; overflow-wrap: normal; font-variant-numeric: tabular-nums }
+      .rich caption { padding: .6em .7em; text-align: start; font-weight: 600 }
       .rich th, .rich td { text-align: start; padding: .6em .7em; vertical-align: middle; border-bottom: 1px solid var(--line) }
+      .rich :is(th,td) > p { margin-block: .2em }
       .rich th { font-weight: 600; background: var(--subtle) }
       .rich tr:last-child td { border-bottom: 0 }
+      .rich .media, .rich figcaption { display: block; font-size: .9em; line-height: 1.45; color: var(--reader); margin-block: .5em }
+      .rich .media { background: var(--subtle); border-radius: 10px; padding: 9px 12px }
+      .rich .media:has(img) { display: flex; align-items: center; gap: 12px }
+      .rich .media img { flex: none; width: min(28%, 96px); max-height: 96px; object-fit: contain; border-radius: 6px }
+      .rich figure .media:has(img) { flex-direction: column; align-items: start; gap: 7px }
+      .rich figure .media img { width: auto; max-width: 100%; max-height: 270px }
       .rich .equation { display: inline-block; vertical-align: middle; max-width: 100%; overflow-x: auto; white-space: nowrap; padding-block: .15em; scrollbar-width: thin }
       .rich .equation.display { display: block; text-align: center; padding: .6em 0 }
       .rich td .equation, .rich th .equation { overflow: visible; max-width: none }
@@ -507,6 +531,11 @@
     </aside>
   `;
 
+  const mount = () => {
+    if (!host.isConnected && globalThis.marginPanel?.host === host) {
+      document.documentElement.append(host);
+    }
+  };
   document.documentElement.append(host);
   // Signed-in ChatGPT declares a theme. Other versions only change the
   // computed colors, so read those when a class or the OS preference changes.
@@ -550,5 +579,7 @@
     fields.read.before(turn);
     return turn.querySelector(".answer");
   }
-  globalThis.marginPanel = { host, ...fields, addTurn, dockIcon: dock => icons[dock] };
+  globalThis.marginPanel = { host, ...fields, mount, addTurn, dockIcon: dock => icons[dock] };
+  // Only watch direct children. A re-render of a message is irrelevant here.
+  new MutationObserver(mount).observe(root, {childList: true});
 })();

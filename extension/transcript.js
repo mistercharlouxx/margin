@@ -1,14 +1,9 @@
 (() => {
   const { role, messages, turns } = marginChat;
-  const region = "[data-conversation-transcript], main, [role=main], [data-slot=conversation]";
-  const skip = [
-    "margin-study","nav","aside","header","footer","form","input","textarea","select",
-    "button","script","style","noscript","template","svg","canvas:not([aria-label])","iframe","dialog",
-    "[contenteditable]:not([contenteditable=false])","[role=textbox]","[role=navigation]",
-    "[role=button]","[role=toolbar]","[role=dialog]","[role=menu]","[role=search]","[role=tooltip]",
-    "[hidden]","[aria-hidden=true]","[inert]",".sr-only","[data-message-author]",
-    "[data-testid*=side-chat]","[data-testid*=sidechat]","[data-testid=composer]",
-    "[data-type=unified-composer]","[data-composer]","[data-slot=composer]"
+  const {region, outside} = marginTimeline;
+  const skip = [outside, "input,textarea,select,button,script,style,noscript,dialog",
+    "[contenteditable]:not([contenteditable=false]),[role=button],[role=toolbar],[role=tooltip]",
+    ".sr-only,[data-message-author],[data-slot=composer]"
   ].join(",");
   const prose = "[data-assistant-markdown],.markdown,.prose,[data-message-content]";
   const blocks = "p,h1,h2,h3,h4,pre,li,blockquote,table";
@@ -19,10 +14,7 @@
   const rendered = n => !n.closest(skip) &&
     (n.getClientRects().length || getComputedStyle(n).display === "contents") &&
     getComputedStyle(n).visibility !== "hidden";
-  const actions = '[aria-label*="copy response" i], [aria-label*="good response" i], [aria-label*="bad response" i], [aria-label*="read aloud" i], [data-testid*="good-response"], [data-testid*="bad-response"]';
   const content = prose + "," + blocks + "," + marginContent.special;
-  const isUser = node => node.closest('[data-message-author-role=user],[data-turn=user],[data-message-role=user],[data-role=user],[data-user-message-copy],[data-author-role=user],[data-testid=user-message]');
-
   // Preserve inline formatting and paragraph breaks, but don't include copy
   // buttons, controls, hidden labels, sidebar titles or the student's draft.
   function textOf(node) {
@@ -54,21 +46,25 @@
     if (!node) return "";
     const body = bodyOf(node);
     if (body.matches(marginContent.special) || body.querySelector(marginContent.special)) {
-      return marginContent.capture(body).speech;
+      return marginContent.capture(body, null, false).speech;
     }
     return textOf(body).replace(/^ChatGPT said:\s*/i, "");
   }
 
-  function display(element, node, text) {
-    const body = node && bodyOf(node);
-    const rich = body && (body.matches(content) || body.querySelector(content));
-    element.classList.toggle("rich", Boolean(rich));
-    if (!rich) {
-      element.textContent = text;
-      return;
+  // Assemble each visible update only once. The same pass supplies both
+  // narration and the safe DOM fragment, including all math and table cells.
+  function preview(node) {
+    if (!node) return {text:""};
+    const body = bodyOf(node);
+    if (!body.matches(content) && !body.querySelector(content)) {
+      return {text:textOf(body).replace(/^ChatGPT said:\s*/i, "")};
     }
-    const preview = marginContent.capture(body);
-    element.replaceChildren(preview.text ? preview.fragment : text);
+    const value = marginContent.capture(body);
+    return {text:value.speech || value.text, fragment:value.fragment};
+  }
+  function display(element, {fragment, text}) {
+    element.classList.toggle("rich", Boolean(fragment));
+    element.replaceChildren(fragment || text);
   }
 
   // Match a whole question, including its quoted passage. A single user bubble
@@ -79,7 +75,7 @@
     if (!expected) return [];
     const pieces = [];
     let content = "";
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    const walker = document.createTreeWalker(marginTimeline.root(), NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         if (n.nodeType === 1) return n.matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
         return n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
@@ -124,14 +120,16 @@
   function follow(prompt) {
     const expected = key(prompt);
     const before = occurrences(expected);
-    const previous = new WeakSet();
-    for (const n of document.body.querySelectorAll("*")) previous.add(n);
+    const previous = new WeakSet(marginTimeline.root().querySelectorAll("*"));
     const changed = new WeakSet();
-    let dirty = true, hit;
+    let dirty = true, hit, revision = 0, tracked, outsideChange = true;
     const observer = new MutationObserver(records => {
-      dirty = true;
       for (const r of records) {
         let n = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+        if (!n || n.closest(outside)) continue;
+        dirty = true;
+        revision++;
+        if (!tracked?.contains(n) || marginTimeline.addsBoundary(r)) outsideChange = true;
         for (; n && !changed.has(n); n = n.parentElement) changed.add(n);
       }
     });
@@ -171,7 +169,13 @@
         if (n.matches("article,[data-turn],[data-message-author-role]") && n.parentElement?.matches(region)) break;
       }
     }
-    return { findEcho, following, stop() { observer.disconnect(); } };
+    return {
+      findEcho, following,
+      get revision() { return revision; },
+      get stable() { return !outsideChange && tracked?.isConnected; },
+      track(row) { tracked = row; outsideChange = false; },
+      stop() { observer.disconnect(); }
+    };
   }
 
   function focus() {
@@ -219,39 +223,17 @@
     const root = lessonRoot(item?.root?.isConnected ? item.root : focus());
     return readable(root);
   }
-  // Some workspaces omit role attributes and even paragraph tags. The
-  // response actions, when present, delimit a complete anonymous answer.
-  function actionBody(button) {
-    for (let n = button.parentElement; n && n !== document.body && !n.matches(region); n = n.parentElement) {
-      if (n.querySelector("textarea,[contenteditable=true]") || n.querySelectorAll('[role=toolbar]').length > 1) break;
-      if (!rendered(n) || isUser(n)) continue;
-      if (textOf(n)) return n;
-    }
-  }
-
+  // Never search backwards for *any* nonempty answer. An empty last
+  // assistant row, or a new user row, means the current reply isn't ready.
   function latestNode() {
-    const root = document.querySelector("[data-conversation-transcript]") || document.querySelector(region) || document.body;
-    const tagged = turns().findLast(n => role(n) === "assistant" && rendered(n) && answer(n));
-    const action = [...root.querySelectorAll(actions)].findLast(n => !n.closest("aside,nav,dialog,[hidden],[inert]"));
-    const actionRoot = action && actionBody(action);
-    if (actionRoot && (!tagged || (!tagged.contains(actionRoot) && !actionRoot.contains(tagged) &&
-        (tagged.compareDocumentPosition(actionRoot) & Node.DOCUMENT_POSITION_FOLLOWING)))) return actionRoot;
-    if (tagged) return tagged;
-    const candidates = [...root.querySelectorAll(content + ",[dir=auto],article")];
-    const node = candidates.findLast(n => rendered(n) && !isUser(n) && textOf(n));
-    if (node) return lessonRoot(node);
-    if (root !== document.body) {
-      return [...root.querySelectorAll("div")].findLast(n =>
-        !n.querySelector("textarea,input,[contenteditable=true]") && !isUser(n) &&
-        !n.closest('[role=status],[aria-live],[class*="disclaimer"]') && rendered(n) &&
-        [...n.childNodes].some(c => c.nodeType === 3 && c.data.trim()));
-    }
+    const current = turns().at(-1);
+    if (current && role(current) === "assistant") return current;
   }
   function latest() { return answer(latestNode()); }
   function readable(root) {
     if (!root) return "";
     return root.querySelector(marginContent.special) || root.matches(marginContent.special)
-      ? marginContent.capture(root).speech : textOf(root);
+      ? marginContent.capture(root, null, false).speech : textOf(root);
   }
   function conversation(item) {
     const anchor = item?.root?.isConnected ? item.root : focus();
@@ -270,5 +252,5 @@
     }
     return readable(root);
   }
-  globalThis.marginTranscript = { skip, latestNode, display, textOf, answer, follow, focus, key, lesson, latest, conversation };
+  globalThis.marginTranscript = { skip, latestNode, preview, display, textOf, answer, follow, focus, key, lesson, latest, conversation };
 })();

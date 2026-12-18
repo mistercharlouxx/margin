@@ -2,9 +2,11 @@
   // One pass over a message produces a safe preview and the corresponding
   // plain-text prompt. Never copy page markup, styles, handlers or resource URLs.
   const formula = ".katex,.katex-display,math,mjx-container,[data-latex],[data-tex],[data-math]";
-  const special = formula + ",table,pre,code,blockquote,ul,ol,sup,sub,[role=table],[role=grid],img,canvas,video";
+  const tableSelector = "table,[role=table],[role=grid],[role=treegrid]";
+  const mediaSelector = "img,canvas,video,audio,iframe,svg:has(text),svg:has(title),svg[aria-label],[role=img],[role=graphics-document]";
+  const special = [formula, tableSelector, mediaSelector, "pre,code,blockquote,ul,ol,dl,sup,sub,figure,[role=list],[role=code]"].join(",");
   const tags = new Set("p br h1 h2 h3 h4 h5 h6 strong b em i u s del mark sub sup code pre ul ol li dl dt dd blockquote hr table thead tbody tfoot tr th td caption kbd figure figcaption div".split(" "));
-  const roles = {table:"table", grid:"table", rowgroup:"tbody", row:"tr", columnheader:"th", rowheader:"th", cell:"td", gridcell:"td"};
+  const roles = {table:"table", grid:"table", treegrid:"table", rowgroup:"tbody", row:"tr", columnheader:"th", rowheader:"th", cell:"td", gridcell:"td", list:"ul", listitem:"li", code:"code"};
   const mathTags = new Set("math mrow mi mo mn ms mtext mspace mfrac msub msup msubsup munder mover munderover msqrt mroot mtable mtr mtd mpadded mstyle menclose".split(" "));
   const lines = new Set("p br h1 h2 h3 h4 h5 h6 div pre li dl dt dd blockquote hr table tr caption figure figcaption".split(" "));
 
@@ -62,9 +64,58 @@
     return {text:tex ? "\\(" + tex + "\\)" : linear, speech:mathText(span.querySelector("math")) || linear || tex};
   }
 
-  function capture(source, range) {
+  // Only render pixels already decoded by the browser. Do not copy the source
+  // URL, request the resource again, or try to read cross-origin frames.
+  const thumbnails = new WeakMap();
+  function thumbnail(node) {
+    if (!(node instanceof HTMLImageElement) || !node.complete || !node.naturalWidth || !node.naturalHeight) return;
+    const cached = thumbnails.get(node);
+    if (cached?.src === node.currentSrc) return cached.image;
+    let image;
+    try {
+      const ratio = Math.min(1, 640 / node.naturalWidth, 420 / node.naturalHeight);
+      const bitmap = document.createElement("canvas");
+      bitmap.width = Math.max(1, Math.round(node.naturalWidth * ratio));
+      bitmap.height = Math.max(1, Math.round(node.naturalHeight * ratio));
+      bitmap.getContext("2d").drawImage(node, 0, 0, bitmap.width, bitmap.height);
+      image = bitmap.toDataURL("image/webp", .9);
+    } catch {
+      // The image may belong to a different origin. Its description still works.
+    }
+    thumbnails.set(node, {src:node.currentSrc, image});
+    return image;
+  }
+
+  function describe(node) {
+    const kind = node.localName;
+    const label = (node.getAttribute("alt") || node.getAttribute("aria-label") || node.getAttribute("title") || "").trim();
+    if (kind === "svg") {
+      const parts = [label];
+      for (const n of node.querySelectorAll("title,desc,text,foreignObject")) {
+        if (n.closest("defs,symbol,script,style,[hidden],[aria-hidden=true]") || getComputedStyle(n).display === "none") continue;
+        const value = (n.localName === "foreignObject" ? n.firstElementChild?.innerText : n.textContent)?.trim();
+        // A title often repeats the accessible name. Data labels, including
+        // repeated chart values, must stay in their original order.
+        if (value && !(n.localName === "title" && value === label)) parts.push(value);
+      }
+      if (parts.length === 1 && !label && node.getBoundingClientRect().width < 64) return "";
+      return parts.filter(Boolean).join(" · ") || "Diagram in the main conversation";
+    }
+    const {width, height} = node.getBoundingClientRect();
+    if (!label && kind === "img" && width < 32 && height < 32 && node.hasAttribute("alt")) return "";
+    if (!label && kind === "iframe" && (width < 32 || height < 32)) return "";
+    if (kind === "iframe") return label ? label + " (interactive view in ChatGPT)" : "Interactive content in the main conversation";
+    if (label) return label;
+    if (kind === "audio") return "Audio in the main conversation";
+    if (kind === "video") return "Video in the main conversation";
+    if (kind === "canvas") return "Chart in the main conversation";
+    return "Image in the main conversation";
+  }
+
+  function capture(source, range, preview = true) {
     const fragment = document.createDocumentFragment();
     const print = [], spoken = [];
+    let images = 0;
     function append(text, speech = text) {
       print.push(text);
       spoken.push(speech);
@@ -80,29 +131,76 @@
         append(value);
         return;
       }
-      if (node.nodeType !== 1 || node.matches(marginTranscript.skip)) return;
+      if (node.nodeType !== 1 || node.matches("object,embed,template,noscript,style,script")) return;
+      if (node.matches(marginTranscript.skip)) {
+        // Some lessons wrap each illustration in a zoom button.
+        if (node.matches("button,[role=button]") && !node.closest("[hidden],[aria-hidden=true],[role=toolbar],[inert]") &&
+            getComputedStyle(node).display !== "none") {
+          for (const image of node.querySelectorAll("img")) {
+            if (image.getBoundingClientRect().width >= 60) visit(image, parent);
+          }
+        }
+        return;
+      }
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden") return;
       if (node.matches(formula)) {
         const value = equation(node, parent);
         append(value.text, value.speech);
         return;
       }
-      if (node.matches("img,canvas,video")) {
-        const alt = node.getAttribute("alt") || node.getAttribute("aria-label") || "Media in the main conversation";
-        parent.append(alt);
-        append(alt);
+      if (node.matches("img,canvas,video,audio,iframe,svg") ||
+          (node.matches("[role=img],[role=graphics-document]") && !node.querySelector("img,svg,canvas") && !node.textContent.trim())) {
+        const description = describe(node);
+        if (!description) return;
+        const media = document.createElement("span");
+        media.className = "media";
+        const src = preview && node.localName === "img" && images++ < 12 && thumbnail(node);
+        if (src) {
+          const image = document.createElement("img");
+          image.alt = "";
+          image.src = src;
+          media.append(image);
+        }
+        media.append(description);
+        parent.append(media);
+        append("\n" + description + "\n");
         return;
       }
-      if (node.matches("object,embed,template,noscript,style,script") ||
-          getComputedStyle(node).display === "none") return;
       const role = node.getAttribute("role");
       let name = Object.hasOwn(roles, role) ? roles[role] : node.localName;
+      if (role === "heading") {
+        const level = node.getAttribute("aria-level");
+        name = "h" + (/^[1-6]$/.test(level) ? level : "3");
+      }
+      if (role === "img" || role === "graphics-document") name = "figure";
+      // A grid often has multiple layout-only wrappers around each row and
+      // cell. Flatten them so the result remains a valid, aligned table.
+      if (["table","thead","tbody","tfoot","tr"].includes(parent.localName) &&
+          !["caption","thead","tbody","tfoot","tr","td","th"].includes(name)) {
+        node.childNodes.forEach(child => visit(child,parent));
+        return;
+      }
       if (node === source && name === "li") name = "div";
       let target = parent;
       if (tags.has(name)) {
         target = document.createElement(name);
+        if (name === "figure") {
+          const title = node.getAttribute("aria-label")?.trim();
+          if (title && !node.textContent.includes(title) && !node.querySelector("img,svg,figcaption")) {
+            const heading = document.createElement("strong");
+            heading.textContent = title;
+            target.append(heading);
+            append("\n" + title);
+          }
+        }
         if (name === "td" || name === "th") {
-          if (node.colSpan > 1) target.colSpan = node.colSpan;
-          if (node.rowSpan > 1) target.rowSpan = node.rowSpan;
+          const cols = Number(node.getAttribute("aria-colspan") || node.colSpan);
+          const rows = Number(node.getAttribute("aria-rowspan") || node.rowSpan);
+          if (cols > 1 && cols <= 1000) target.colSpan = cols;
+          if ((rows > 1 && rows <= 65534) || rows === 0) target.rowSpan = rows;
+          if (role === "columnheader") target.scope = "col";
+          if (role === "rowheader") target.scope = "row";
           if (parent.children.length) append(" | ", ", ");
         }
         if (name === "ol" && node.hasAttribute("start")) target.start = node.start;
@@ -110,6 +208,13 @@
           const box = document.createElement("div");
           box.className = "tableScroll";
           box.tabIndex = 0;
+          const label = node.getAttribute("aria-label")?.trim();
+          if (label && !node.querySelector("caption")) {
+            const caption = document.createElement("caption");
+            caption.textContent = label;
+            target.append(caption);
+            append("\n" + label);
+          }
           parent.append(box);
           box.append(target);
         } else parent.append(target);
@@ -120,7 +225,7 @@
       if (name === "li") append("• ", "");
       if (name === "sup") append("^(");
       if (name === "sub") append("_(");
-      const code = name === "pre" && node.querySelector("code");
+      const code = name === "pre" && node.querySelectorAll("code").length === 1 && node.querySelector("code");
       if (code) visit(code,target);
       else node.childNodes.forEach(child => visit(child,target));
       if (name === "sup" || name === "sub") append(")");
@@ -140,7 +245,7 @@
     let source = range.commonAncestorContainer;
     if (source.nodeType === 3) source = source.parentElement;
     const equationRoot = source.closest(formula);
-    const table = source.closest("table,[role=table],[role=grid]");
+    const table = source.closest(tableSelector);
     if (table && !source.closest("td,th,[role=cell],[role=gridcell]")) source = table;
     else if (equationRoot) source = equationRoot;
     else if (source.closest("pre")) source = source.closest("pre");

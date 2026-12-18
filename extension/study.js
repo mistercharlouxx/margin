@@ -13,12 +13,28 @@
   let latestPreview;
   let latestTimer;
   let latestText = "";
-  const changes = new MutationObserver(() => {
-    if (pending || passage || latestTimer || ui.panel.hidden) return;
-    latestTimer = setTimeout(() => {
+  let latestSource;
+  let needsIndex = true;
+  const changes = new MutationObserver(records => {
+    if (pending || passage || ui.panel.hidden || document.hidden) return;
+    let update = false;
+    for (const r of records) {
+      const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      if (!el || el.closest(marginTimeline.outside)) continue;
+      if (latestSource?.contains(el)) {
+        update = true;
+        if (marginTimeline.addsBoundary(r)) needsIndex = true;
+        continue;
+      }
+      const root = latestSource?.closest(marginTimeline.region);
+      if (root?.isConnected && !root.contains(el) && !el.contains(root)) continue;
+      needsIndex = update = true;
+      break;
+    }
+    if (update && !latestTimer) latestTimer = setTimeout(() => {
       latestTimer = null;
-      syncLatest();
-    }, 140);
+      syncLatest(needsIndex);
+    }, 190);
   });
 
   function stopPreview() {
@@ -28,27 +44,39 @@
   }
 
   function removePreview() {
+    latestSource = null;
     if (!latestPreview) return;
     latestPreview.closest("section").remove();
     latestPreview = null;
     latestText = lastReply = "";
   }
 
-  function syncLatest() {
+  function syncLatest(reindex = true) {
     if (location.pathname !== path || pending || passage || ui.panel.hidden || offerLatest) return;
-    const source = marginTranscript.latestNode();
-    const text = marginTranscript.answer(source);
-    if (!text || text === latestText || text === lastReply) return;
-    if (!latestPreview) {
+    const source = reindex || !latestSource?.isConnected ? marginTranscript.latestNode() : latestSource;
+    needsIndex = false;
+    latestSource = source;
+    const preview = marginTranscript.preview(source);
+    const text = preview.text;
+    if (!text) {
+      if (latestPreview) {
+        removePreview();
+        refresh();
+      }
+      return;
+    }
+    if (text === latestText || text === lastReply) return;
+    const first = !latestPreview;
+    if (first) {
       latestPreview = ui.addTurn("");
       const label = latestPreview.closest("section").querySelector(".question");
       label.className = "fromChat";
       label.textContent = "Latest reply";
       ui.thread.scrollTop = latestPreview.offsetTop - ui.thread.offsetTop;
     }
-    marginTranscript.display(latestPreview, source, text);
+    marginTranscript.display(latestPreview, preview);
     latestText = lastReply = text;
-    refresh();
+    if (first) refresh();
   }
 
   const voice = createStudyVoice({
@@ -112,6 +140,7 @@
   }
 
   function endRequest() {
+    offerLatest = false;
     clearTimeout(pending?.checkTimer);
     pending?.watch.stop();
     pending?.guard.release();
@@ -151,7 +180,12 @@
   window.navigation?.addEventListener("currententrychange", checkPath);
   window.addEventListener("popstate", checkPath);
   window.addEventListener("pagehide", reset);
-  setInterval(checkPath, 500);
+  if (!window.navigation) setInterval(checkPath, 750);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || ui.panel.hidden) return;
+    checkPath();
+    syncLatest();
+  });
 
   function positionAsk() {
     if (!selection || pending || selection.path !== location.pathname || !selection.root.isConnected) {
@@ -220,6 +254,7 @@
     }, true);
   }
   document.addEventListener("selectionchange", () => {
+    if (selecting || document.activeElement === ui.host) return;
     if (!document.getSelection()?.isCollapsed) {
       captureSelection(!selecting);
     } else if (selection) {
@@ -266,7 +301,6 @@
       ui.thread.replaceChildren(ui.starters, ui.read);
       lastReply = "";
     }
-    if (item.root) item.lesson = marginTranscript.lesson(item);
     passage = item;
     forgetSelection();
     ui.manualText.value = "";
@@ -298,8 +332,10 @@
   }
   ui.ask.addEventListener("click", ask);
   ui.manualText.addEventListener("input", () => {
-    ui.info.textContent = "";
-    refresh();
+    if (ui.info.textContent) ui.info.textContent = "";
+    if (!passage && !ui.thread.querySelector("section")) {
+      ui.question.placeholder = ui.manualText.value.trim() ? "Ask about this passage…" : "Ask a question…";
+    }
   });
   ui.clearQuote.addEventListener("click", () => {
     if (pending) return;
@@ -309,10 +345,12 @@
     reading.mark(null);
     ui.quote.classList.remove("rich");
     ui.quote.textContent = ui.info.textContent = "";
+    syncLatest();
     refresh();
   });
   function close() {
     stopPreview();
+    reading.release();
     dismissPopup();
     voice.reset();
     models.reset();
@@ -335,15 +373,25 @@
     refresh();
   });
   ui.question.addEventListener("input", () => {
-    ui.modelInfo.textContent = "";
+    // Keep the keystroke path local to the composer. Don't rewrite the
+    // thread, voice controls or placeholder for every character.
+    if (ui.modelInfo.textContent) ui.modelInfo.textContent = "";
     if (!pending) {
       offerLatest = false;
-      ui.copyPrompt.hidden = true;
-      ui.info.textContent = "";
+      if (!ui.copyPrompt.hidden) ui.copyPrompt.hidden = true;
+      if (ui.info.textContent) ui.info.textContent = "";
     }
-    refresh();
+    const empty = !ui.question.value.trim();
+    const disabled = Boolean(pending) || empty || ui.mic.matches('[aria-busy=true]');
+    if (ui.send.disabled !== disabled) ui.send.disabled = disabled;
+    if (passage && ui.panel.dataset.mode !== "voice") {
+      const hide = !empty || !!ui.thread.querySelector("section");
+      if (ui.starters.hidden !== hide) ui.starters.hidden = hide;
+    }
   });
-  ui.panel.addEventListener("keydown", event => event.stopPropagation());
+  for (const type of ["keydown","keyup","keypress","beforeinput","input","paste","copy","cut","compositionend"]) {
+    ui.panel.addEventListener(type, event => event.stopPropagation());
+  }
 
   function dismissPopup() {
     ui.layoutPopup.hidden = ui.help.hidden = ui.listenPopup.hidden = true;
@@ -374,7 +422,7 @@
     const [label, text] =
       button === ui.readSelection ? ["Selected passage", passage?.formatted?.speech || passage?.quote || ui.manualText.value.trim()] :
       button === ui.wholeChat ? ["Whole conversation", sources.conversation(passage)] :
-      button === ui.latestReply ? ["Latest reply", lastReply || sources.latest()] :
+      button === ui.latestReply ? ["Latest reply", sources.latest()] :
       ["Full lesson", sources.lesson(passage)];
     ui.listen.focus({ preventScroll: true });
     if (!text) {
@@ -481,25 +529,19 @@
   ui.showLatest.addEventListener("click", () => {
     checkPath();
     if (ui.panel.hidden || ui.showLatest.hidden) return;
-    const source = marginTranscript.latestNode();
-    const text = marginTranscript.answer(source);
-    if (!text) {
-      ui.info.textContent = "No reply text is available in this tab yet.";
+    if (!pending) {
+      offerLatest = false;
+      syncLatest();
+      refresh();
       return;
     }
-    const recovering = offerLatest;
-    offerLatest = false;
-    if (pending) endRequest();
-    const empty = ui.thread.querySelector("section:last-of-type .answer:empty");
-    const preview = empty || ui.addTurn("");
-    const label = preview.closest("section").querySelector(".question");
-    label.className = "fromChat";
-    label.textContent = "Latest reply in this chat";
-    marginTranscript.display(preview, source, text);
-    lastReply = text;
-    ui.info.textContent = recovering ? "Showing the latest reply. Check it matches your question before sending again." : "";
-    refresh();
-    ui.thread.scrollTop += label.getBoundingClientRect().top - ui.thread.getBoundingClientRect().top - 14;
+    // Never detach from the pending question to display an older response.
+    // A refresh should continue following the rest of a streaming table.
+    const request = pending;
+    request.watch.refresh();
+    if (pending === request && offerLatest) {
+      ui.info.textContent = "Still waiting for the answer to this question.";
+    }
   });
 
   async function send(event, copyOnly = false) {
@@ -547,14 +589,14 @@
       refresh();
     }
 
-    function update(text, source) {
+    function update(preview) {
       offerLatest = false;
       ui.showLatest.hidden = true;
       ui.stopWaiting.hidden = true;
       const thread = ui.thread;
       const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 42;
-      marginTranscript.display(answer, source, text);
-      lastReply = text;
+      marginTranscript.display(answer, preview);
+      lastReply = preview.text;
       ui.info.textContent = "Answering…";
       if (atEnd) thread.scrollTop = thread.scrollHeight;
     }

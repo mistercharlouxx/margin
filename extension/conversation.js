@@ -1,31 +1,11 @@
 (() => {
-  // Desktop conversations and the lightweight web client expose different markers.
-  const messages = [
-    "[data-message-author-role]", "[data-message-role]", "[data-turn=assistant]", "[data-turn=user]",
-    "[data-author-role]", "[data-testid^=conversation-turn-]", "[data-assistant-markdown]", "[data-user-message-copy]",
-    "[data-role=user]", "[data-role=assistant]", "[data-testid=user-message]", "[data-testid=assistant-message]",
-    "[data-message-id]", "[data-turn-id]", "main article", "[role=article]", "[data-message-content]"
-  ].join(", ");
+  const {messages,role,turns} = marginTimeline;
   const knownEditor = '#prompt-textarea, #mobile-composer-prompt, textarea[data-mobile-composer-prompt]';
   const editors = 'textarea, [contenteditable]:not([contenteditable=false]), [role=textbox]';
   const composer = '[data-type="unified-composer"], [data-testid="composer"], [data-composer], #composer, [data-slot="composer"]';
   const controls = 'button, [role=button], input[type=submit]';
   const stops = '[data-testid="stop-button"], [data-stop-generating], [aria-label^="Stop generating" i], [aria-label="Stop response" i], [aria-label="Stop streaming" i]';
   const outsideChat = 'aside, nav, [role=navigation], [role=dialog], [role=menu], [role=search], [inert], [hidden], [aria-hidden=true], [data-message-author-role], [data-message-role], [data-turn], [data-testid^="conversation-turn-"], [data-testid*="side-chat"], [data-testid*="sidechat"], [data-testid*="feedback"], [data-testid*="comment"]';
-  function role(node) {
-    const data = node.dataset;
-    const explicit = data.messageAuthorRole || data.messageRole || data.authorRole || data.turn || data.role;
-    if (explicit === "user" || explicit === "assistant") return explicit;
-    if (data.testid === "user-message") return "user";
-    if (data.testid === "assistant-message") return "assistant";
-    const heading = node.querySelector(':scope > .sr-only, :scope > [data-message-author]');
-    if (/^(you said|you|user):?$/i.test(heading?.textContent.trim())) return "user";
-    if (/^(chatgpt said|chatgpt|assistant):?$/i.test(heading?.textContent.trim())) return "assistant";
-    if (node.hasAttribute("data-user-message-copy") || node.querySelector("[data-user-message-copy]")) return "user";
-    if (node.hasAttribute("data-assistant-markdown") || node.querySelector("[data-assistant-markdown],.markdown")) return "assistant";
-    if (node.querySelector('[aria-label*="Good response" i], [aria-label*="Read aloud" i]')) return "assistant";
-    if (node.querySelector(".whitespace-pre-wrap") && !node.querySelector("pre,table,.katex")) return "user";
-  }
   const messageId = node => node.dataset.messageId || node.dataset.turnId || node.id;
   const normalize = s => s.replace(/[\s\u200b]+/gu, " ").trim();
   const visible = node => {
@@ -89,17 +69,6 @@
   function currentComposer() {
     const list = candidates();
     if (list.length === 1) return composerScope(list[0]);
-  }
-
-  function turns() {
-    // A single turn can have role markers both on the wrapper and on its
-    // children. Count it once, using the outermost identifiable message.
-    const found = [];
-    for (const node of document.querySelectorAll(messages)) {
-      if (found.at(-1)?.contains(node) || node.closest('aside,nav,[role=dialog],[role=navigation],[data-testid*=side-chat],[hidden],[aria-hidden=true]')) continue;
-      if (role(node)) found.push(node);
-    }
-    return found;
   }
 
   function editorText(editor) {
@@ -185,48 +154,65 @@
     const oldCopies = before.filter(samePrompt).length;
     let lastChange, timer, manual, matched = false, sawStop = false, output = "";
 
-    function poll() {
+    let revision = -1, reply, echo, nextUser = false;
+    function poll(force = false) {
       if (!active()) return;
-      const all = turns();
-      const echo = tracker.findEcho();
-      let user = echo ? all.findIndex(node => role(node) === "user" &&
-        (node.contains(echo) || echo.contains(node))) : -1;
-      if (user < 0 && !echo) {
-        const copies = all.filter(samePrompt);
-        if (copies.length > oldCopies && isNew(copies.at(-1))) user = all.indexOf(copies.at(-1));
-      }
       const now = performance.now();
-      if (user >= 0 || echo) {
-        if (!matched) {
-          lastChange = now;
-          matched = true;
-          confirmed();
+      const changed = force || tracker.revision !== revision;
+      if (changed && (force || !tracker.stable || !echo?.isConnected)) {
+        const all = turns();
+        let user = -1;
+        if (echo?.isConnected) {
+          user = all.findIndex(node => role(node) === "user" &&
+            (node.contains(echo) || echo.contains(node)));
         }
-        const following = user >= 0 ? all.slice(user + 1) : [];
-        const nextUser = following.findIndex(node => role(node) === "user");
-        const replies = following.slice(0, nextUser < 0 ? undefined : nextUser).filter(isNew);
-        let reply = replies.at(-1);
-        const fallback = !reply && tracker.following(echo || all[user]);
-        if (fallback) reply = fallback.reply;
-        if ((nextUser >= 0 || fallback?.conflict) && !reply) return finish("A different message followed your question. Check the conversation.");
-        // The answer may live outside the prompt list. Require a fresh node
-        // after the exact echo and never cross another user turn.
-        if (!reply && nextUser < 0 && !fallback?.conflict) {
-          const candidate = transcript.latestNode();
-          const source = echo || all[user];
-          if (candidate && isNew(candidate) && !candidate.contains(source) && !source.contains(candidate) &&
-              (source.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING)) reply = candidate;
+        if (user < 0) {
+          const copies = all.filter(samePrompt);
+          echo = copies.length > oldCopies && isNew(copies.at(-1)) ? copies.at(-1) : tracker.findEcho();
+          if (echo) user = all.findIndex(node => role(node) === "user" &&
+            (node.contains(echo) || echo.contains(node)));
         }
-        const text = fallback?.text || transcript.answer(reply);
-        if (text && text !== output && !/^(?:thinking|working|loading|generating)[. …]*$/i.test(text)) {
-          output = text;
-          lastChange = now;
-          update(output, reply);
+        if (echo) {
+          if (!matched) {
+            lastChange = now;
+            matched = true;
+            confirmed();
+          }
+          // Restrict both the regular and recovery paths to the interval
+          // after this question and before the next one.
+          const following = user >= 0 ? all.slice(user + 1) :
+            all.filter(n => !n.contains(echo) && !echo.contains(n) &&
+              (echo.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING));
+          const boundary = following.findIndex(node => role(node) === "user");
+          nextUser = boundary >= 0;
+          reply = following.slice(0, nextUser ? boundary : undefined).filter(isNew).at(-1);
+          if (!reply && !nextUser) {
+            const fallback = tracker.following(echo);
+            if (fallback?.conflict) nextUser = true;
+            else reply = fallback?.reply;
+          }
+          if (nextUser && !reply) return finish("A different message followed your question. Check the conversation.");
+          tracker.track(reply);
+        } else {
+          reply = undefined;
+          tracker.track(null);
         }
-        const streaming = find(stops) || reply?.hasAttribute("data-message-streaming") ||
+      }
+      revision = tracker.revision;
+      if (matched) {
+        if (changed && reply?.isConnected) {
+          const preview = transcript.preview(reply);
+          const text = preview.text;
+          if (text && (force || text !== output) && !/^(?:thinking|working|loading|generating)[. …]*$/i.test(text)) {
+            output = text;
+            lastChange = now;
+            update(preview);
+          }
+        }
+        const streaming = find(stops) || reply?.matches('[data-message-streaming]:not([data-message-streaming=false])') ||
           reply?.querySelector(".result-streaming") || reply?.closest(".result-streaming");
         if (streaming) sawStop = true;
-        if (output && (nextUser >= 0 || (!streaming && now - lastChange > (sawStop ? 850 : 3300)))) {
+        if (output && (nextUser || (!streaming && now - lastChange > (sawStop ? 850 : 3300)))) {
           return finish();
         }
       }
@@ -235,11 +221,12 @@
           ? "ChatGPT’s reply stopped updating. Check the conversation before sending again."
           : "Margin couldn’t match this question. Check the chat before resending.");
       }
-      timer = setTimeout(poll, 120);
+      timer = setTimeout(poll, 140);
     }
 
     return {
       start(waitForUser) { manual = waitForUser; lastChange = performance.now(); poll(); },
+      refresh() { clearTimeout(timer); poll(true); },
       stop() { clearTimeout(timer); tracker.stop(); }
     };
   }

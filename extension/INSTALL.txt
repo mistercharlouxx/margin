@@ -1,14 +1,14 @@
-Margin 2.5.1  ·  Study workspace for ChatGPT
+Margin 2.6.0  ·  Study workspace for ChatGPT
 
 Install or update in desktop Chrome
 
-1. Unzip Margin-2.5.1.zip. Keep the extracted folder on your laptop.
+1. Unzip Margin-2.6.0.zip. Keep the extracted folder on your laptop.
 2. Enter chrome://extensions in Chrome’s address bar.
 3. Turn on Developer mode, click Load unpacked and select the folder
    containing manifest.json. If an older Margin is installed, disable its
    card first so only one copy runs.
-4. Check that the enabled card says 2.5.1. Refresh your ChatGPT tab.
-   The Listen button at the top of Margin confirms the new version is running.
+4. Check that the enabled card says 2.6.0. Refresh your ChatGPT tab.
+   On Mac, press Option + Shift + M to open Margin.
 
 Study in one tab
 
@@ -22,8 +22,8 @@ its notation and cell values in your question.
 
 When you send from Margin, ChatGPT adds the question and reply to the
 same conversation. Keep reading or scroll at your own pace. If the reply
-is slow to appear, Show latest reply lets you preview the most recent
-answer in this chat. Check that it answers your question before resending.
+is slow to appear, Show latest reply checks for the answer to this
+question again. It waits if the answer is still missing. It never resends.
 
 Listen
 
@@ -32,7 +32,7 @@ Open Listen in the header and choose what to read aloud.
 • Full lesson reads the entire response containing your selection, or
   the response in view if you haven’t attached a passage.
 • Selected passage reads the highlighted or pasted text.
-• Latest reply reads the last Margin answer or the latest ChatGPT reply.
+• Latest reply reads the newest answer in the active conversation.
 • Whole conversation reads the messages currently loaded on the page,
   including your questions. Unloaded history and images aren't read.
 
@@ -93,7 +93,9 @@ Press Esc to dismiss a menu or close Margin while the panel has focus.
 Your data
 
 Send posts your selection and question in the current ChatGPT conversation.
-Margin shows text replies. Generated images stay in the main conversation.
+Margin can show local previews of images already loaded by the browser.
+Some images and interactive tools only have descriptions in the sidebar.
+Use the main conversation to interact with charts, media and widgets.
 Save or clear drafts in ChatGPT’s main composer before sending from Margin.
 If a reply is missing, check the last message before sending again.
 
