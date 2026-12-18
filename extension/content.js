@@ -3,7 +3,7 @@
   // plain-text prompt. Never copy page markup, styles, handlers or resource URLs.
   const formula = ".katex,.katex-display,math,mjx-container,[data-latex],[data-tex],[data-math]";
   const tableSelector = "table,[role=table],[role=grid],[role=treegrid]";
-  const mediaSelector = "img,canvas,video,audio,iframe,svg:has(text),svg:has(title),svg[aria-label],[role=img],[role=graphics-document]";
+  const mediaSelector = "img,canvas,video,audio,iframe,svg:has(text),svg:has(title),svg[aria-label],svg[viewBox],svg:has(circle),[role=img],[role=graphics-document],section:has(> button[aria-label] + [aria-hidden=true] iframe)";
   const special = [formula, tableSelector, mediaSelector, "pre,code,blockquote,ul,ol,dl,sup,sub,figure,[role=list],[role=code]"].join(",");
   const tags = new Set("p br h1 h2 h3 h4 h5 h6 strong b em i u s del mark sub sup code pre ul ol li dl dt dd blockquote hr table thead tbody tfoot tr th td caption kbd figure figcaption div".split(" "));
   const roles = {table:"table", grid:"table", treegrid:"table", rowgroup:"tbody", row:"tr", columnheader:"th", rowheader:"th", cell:"td", gridcell:"td", list:"ul", listitem:"li", code:"code"};
@@ -64,32 +64,16 @@
     return {text:tex ? "\\(" + tex + "\\)" : linear, speech:mathText(span.querySelector("math")) || linear || tex};
   }
 
-  // Only render pixels already decoded by the browser. Do not copy the source
-  // URL, request the resource again, or try to read cross-origin frames.
-  const thumbnails = new WeakMap();
-  function thumbnail(node) {
-    if (!(node instanceof HTMLImageElement) || !node.complete || !node.naturalWidth || !node.naturalHeight) return;
-    const cached = thumbnails.get(node);
-    if (cached?.src === node.currentSrc) return cached.image;
-    let image;
-    try {
-      const ratio = Math.min(1, 640 / node.naturalWidth, 420 / node.naturalHeight);
-      const bitmap = document.createElement("canvas");
-      bitmap.width = Math.max(1, Math.round(node.naturalWidth * ratio));
-      bitmap.height = Math.max(1, Math.round(node.naturalHeight * ratio));
-      bitmap.getContext("2d").drawImage(node, 0, 0, bitmap.width, bitmap.height);
-      image = bitmap.toDataURL("image/webp", .9);
-    } catch {
-      // The image may belong to a different origin. Its description still works.
-    }
-    thumbnails.set(node, {src:node.currentSrc, image});
-    return image;
-  }
-
   function describe(node) {
     const kind = node.localName;
     const label = (node.getAttribute("alt") || node.getAttribute("aria-label") || node.getAttribute("title") || "").trim();
     if (kind === "svg") {
+      // For a plotted series, axis tick labels in DOM order are not a
+      // description of its data. Keep the accessible summary for narration.
+      if (node.querySelector("line,path,circle,rect,ellipse,polygon,polyline")) {
+        const summary = label || node.querySelector("desc,title")?.textContent?.trim();
+        if (summary) return summary;
+      }
       const parts = [label];
       for (const n of node.querySelectorAll("title,desc,text,foreignObject")) {
         if (n.closest("defs,symbol,script,style,[hidden],[aria-hidden=true]") || getComputedStyle(n).display === "none") continue;
@@ -102,7 +86,7 @@
       return parts.filter(Boolean).join(" · ") || "Diagram in the main conversation";
     }
     const {width, height} = node.getBoundingClientRect();
-    if (!label && kind === "img" && width < 32 && height < 32 && node.hasAttribute("alt")) return "";
+    if (!label && kind === "img" && width < 32 && height < 32 && node.hasAttribute("alt") && node.naturalWidth && node.naturalWidth < 240) return "";
     if (!label && kind === "iframe" && (width < 32 || height < 32)) return "";
     if (kind === "iframe") return label ? label + " (interactive view in ChatGPT)" : "Interactive content in the main conversation";
     if (label) return label;
@@ -133,11 +117,23 @@
       }
       if (node.nodeType !== 1 || node.matches("object,embed,template,noscript,style,script")) return;
       if (node.matches(marginTranscript.skip)) {
+        if (node.localName === "button" && marginCharts.isLauncher(node)) {
+          const button = marginCharts.launcher(node);
+          const math = node.querySelector(formula);
+          const value = math && equation(math, button);
+          const label = document.createElement("span");
+          label.textContent = "Open visualization";
+          button.append(label);
+          parent.append(button);
+          append("\n" + (value?.text || "Interactive visualization") + "\n",
+            "\n" + (value?.speech || "Interactive visualization") + "\n");
+          return;
+        }
         // Some lessons wrap each illustration in a zoom button.
         if (node.matches("button,[role=button]") && !node.closest("[hidden],[aria-hidden=true],[role=toolbar],[inert]") &&
             getComputedStyle(node).display !== "none") {
-          for (const image of node.querySelectorAll("img")) {
-            if (image.getBoundingClientRect().width >= 60) visit(image, parent);
+          for (const image of node.querySelectorAll("img,svg,canvas")) {
+            if (image.getBoundingClientRect().width >= 60 || image.naturalWidth >= 240 || (image.localName === "img" && !image.complete)) visit(image, parent);
           }
         }
         return;
@@ -153,17 +149,15 @@
           (node.matches("[role=img],[role=graphics-document]") && !node.querySelector("img,svg,canvas") && !node.textContent.trim())) {
         const description = describe(node);
         if (!description) return;
-        const media = document.createElement("span");
-        media.className = "media";
-        const src = preview && node.localName === "img" && images++ < 12 && thumbnail(node);
-        if (src) {
-          const image = document.createElement("img");
-          image.alt = "";
-          image.src = src;
-          media.append(image);
+        const media = preview && node.matches("img,canvas,svg") && images++ < 24 &&
+          marginCharts.preview(node, description);
+        if (media) parent.append(media);
+        else {
+          const caption = document.createElement("span");
+          caption.className = "media";
+          caption.textContent = description;
+          parent.append(caption);
         }
-        media.append(description);
-        parent.append(media);
         append("\n" + description + "\n");
         return;
       }

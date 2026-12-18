@@ -320,6 +320,6 @@
     };
     return holding;
   }
-  globalThis.marginReading = { selectedPassage, locate, mark, dock, jump, keepPlace,
+  globalThis.marginReading = { selectedPassage, locate, mark, dock, jump, keepPlace, containerFor,
     remember: () => holding?.remember(), release: () => holding?.stop() };
 })();

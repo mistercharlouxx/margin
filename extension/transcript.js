@@ -60,11 +60,13 @@
       return {text:textOf(body).replace(/^ChatGPT said:\s*/i, "")};
     }
     const value = marginContent.capture(body);
-    return {text:value.speech || value.text, fragment:value.fragment};
+    return {text:value.speech || value.text, fragment:value.fragment, source:node,
+      visuals:marginCharts.visuals(value.fragment)};
   }
-  function display(element, {fragment, text}) {
+  function display(element, {fragment, text, source}) {
     element.classList.toggle("rich", Boolean(fragment));
     element.replaceChildren(fragment || text);
+    marginCharts.bind(element, source);
   }
 
   // Match a whole question, including its quoted passage. A single user bubble

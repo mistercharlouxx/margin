@@ -292,6 +292,42 @@
       .rich .media img { flex: none; width: min(28%, 96px); max-height: 96px; object-fit: contain; border-radius: 6px }
       .rich figure .media:has(img) { flex-direction: column; align-items: start; gap: 7px }
       .rich figure .media img { width: auto; max-width: 100%; max-height: 270px }
+      .plotExpand, .plotNative {
+        display: block; width: 100%; max-width: 100%; margin: .75em 0; overflow: hidden;
+        color: var(--reader); border: 1px solid var(--line); border-radius: 12px; cursor: zoom-in;
+      }
+      .plotPreview { display: block; width: 100%; height: auto }
+      .plotNative { cursor: pointer }
+      .plotNative > .equation { margin: 12px auto !important; font-size: 17px }
+      .plotExpand span, .plotNative > span:last-child {
+        display: block; padding: 7px 10px; text-align: center; background: var(--subtle);
+        color: var(--reader); font-size: 13px;
+      }
+      .plotExpand span::after, .plotNative > span:last-child::after {
+        content: ""; display: inline-block; margin: 0 0 1px 5px;
+        width: 6px; height: 6px; border-top: 1.5px solid; border-right: 1.5px solid; transform: rotate(45deg);
+      }
+      #plotViewer {
+        position: fixed; inset: 0; padding: 0; margin: 0; border: 0; color: inherit;
+        width: 100vw; height: 100dvh; display: grid; place-items: center;
+        background: #0009; z-index: 2147483647; pointer-events: auto; overscroll-behavior: contain;
+      }
+      #plotViewer::backdrop { pointer-events: none; background: transparent }
+      .plotDialog {
+        display: grid; grid-template-rows: auto minmax(0,1fr); overflow: hidden;
+        width: min(96vw, 1060px); height: min(93dvh, 840px); background: var(--page);
+        border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow);
+      }
+      .plotTools { display: flex; padding: 10px 12px; align-items: center; gap: 5px }
+      .plotTools strong { margin: 0 auto 0 6px; font-size: 15px }
+      .plotTools button { min-width: 34px; min-height: 34px; padding: 5px }
+      #plotLive { background: var(--button); color: var(--inverse); border-radius: 20px; padding-inline: 14px }
+      #plotStage {
+        display: grid; grid-template: 100% / 100%; place-items: center;
+        margin: 0 12px 12px; overflow: auto; overscroll-behavior: contain;
+      }
+      #plotStage > :is(img,canvas) { width: 100%; height: 100%; object-fit: contain; cursor: zoom-in }
+      #plotStage[data-zoom] > :is(img,canvas) { place-self: start; width: 200%; height: 200%; cursor: zoom-out }
       .rich .equation { display: inline-block; vertical-align: middle; max-width: 100%; overflow-x: auto; white-space: nowrap; padding-block: .15em; scrollbar-width: thin }
       .rich .equation.display { display: block; text-align: center; padding: .6em 0 }
       .rich td .equation, .rich th .equation { overflow: visible; max-width: none }
@@ -529,6 +565,17 @@
         <p id="hint" class="hint">Questions appear in this conversation</p>
       </footer>
     </aside>
+    <div id="plotViewer" hidden role="dialog" aria-label="Enlarged preview">
+      <div class="plotDialog">
+        <div class="plotTools">
+          <strong id="plotTitle">Preview</strong>
+          <button id="plotZoom" aria-label="Zoom in" aria-pressed="false">2×</button>
+          <button id="plotLive" hidden>Open live chart</button>
+          <button id="plotClose" title="Close (Esc)" aria-label="Close preview">${close}</button>
+        </div>
+        <div id="plotStage"></div>
+      </div>
+    </div>
   `;
 
   const mount = () => {

@@ -8,9 +8,9 @@ A Chrome extension for studying in ChatGPT. Highlight a passage, ask a follow-up
 
 ## Install in Chrome
 
-**Updating from an older version?** Extract the ZIP to a fresh folder. Disable the old copy before you load 2.6.0 so two versions cannot run together.
+**Updating from an older version?** Extract the ZIP to a fresh folder. Disable the old copy before you load 2.6.1 so two versions cannot run together.
 
-1. Download and extract [Margin 2.6.0](https://github.com/mistercharlouxx/margin/raw/main/Margin-2.6.0.zip).
+1. Download and extract [Margin 2.6.1](https://github.com/mistercharlouxx/margin/raw/main/Margin-2.6.1.zip).
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Disable any older copy of Margin. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Refresh each open ChatGPT tab. Click the Margin icon, press **Option + Shift + M** on Mac, or use **Alt + Shift + M** on Windows and Linux.
@@ -26,12 +26,12 @@ To install from source, load the [extension](extension/) folder. See the [instal
 - **Dictate and review.** Hold the microphone to dictate. You can edit the transcript before sending.
 - **Arrange the workspace.** Resize the sidebar, dock it to either side or the bottom, or float it over the page.
 
-## What changed in 2.6.0
+## What changed in 2.6.1
 
-- **Current answer.** Margin separates questions from replies even when ChatGPT groups a long conversation under one element. When a new question is waiting for an answer, the automatic preview clears the previous one.
-- **Mixed replies.** A reply can include several tables, paragraphs, illustrations and formulas. Where the browser permits, Margin shows a local preview of an already loaded image. Otherwise it uses descriptions and visible chart labels. Interactive tools stay in the main conversation.
-- **Panel visibility.** Margin reattaches the panel if the page removes it. It uses Chrome’s top layer where available and releases the reserved space if the dock would be off-screen.
-- **Typing and resizing.** Input stays local to the sidebar. Margin checks for changes to the current reply as it streams and reflows the lesson once when you release the divider.
+- **Full-width graphs.** Click a graph or press Enter to enlarge it. Use **2×** to read small labels. Press Esc to return to your place.
+- **Scatterplots.** Margin draws a local preview using the chart's original lines, points, and labels. The chart description stays available to read aloud. Choose **Open live chart** in the enlarged view to use the original widget when available. Moving a point changes the original chart, too.
+- **ChatGPT visualizations.** For a collapsed visualization, **Open visualization** launches ChatGPT’s own viewer in the same tab. No data points are inferred from a formula or description.
+- **Fallbacks.** If the chart is too complex, the original is gone, or Chrome restricts access, you may get a static preview or a description. Open the chart in the main conversation for unsupported controls. Margin does not load external chart scripts or read embedded frames.
 
 ## Browser tests
 
@@ -43,6 +43,7 @@ Additional offline tests run individually from the repository root.
 
 | Command | Coverage |
 | --- | --- |
+| `python tests/charts.py` | Line images, delayed loading, SVG scatterplots, 2× zoom, native visualizations, dragging and reading position |
 | `python tests/latest.py` | Multi-turn replies, two tables, unmarked questions, recovery, pending replies, chat and tab isolation |
 | `python tests/laptop.py` | Chrome for Testing at 2× scaling with Mac keyboard settings, resize, context-menu messages, panel visibility and remounts |
 | `python tests/media.py` | Diagrams, grid cells, local thumbnails, media descriptions and safe math |

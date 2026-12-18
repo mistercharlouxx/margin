@@ -18,7 +18,7 @@
   const box = 'article,[role=article],[data-turn-id],[data-testid^="conversation-turn-"],[data-message-id]';
   const messages = [user,assistant,box,prose].join(",");
   const tools = '[role=toolbar],[aria-label*="good response" i],[aria-label*="bad response" i],[aria-label*="read aloud" i],[aria-label*="copy response" i],[aria-label*="edit message" i],[data-testid*=good-response],[data-testid*=bad-response],[data-testid=copy-turn-action-button]';
-  const leaf = "p,h1,h2,h3,h4,h5,h6,pre,ol,ul,blockquote,table,[role=table],[role=grid],figure,math,.katex,mjx-container,[data-latex],[data-tex],canvas,img,video,audio,iframe,[role=img],svg:has(text),[dir=auto]";
+  const leaf = "p,h1,h2,h3,h4,h5,h6,pre,ol,ul,blockquote,table,[role=table],[role=grid],figure,math,.katex,mjx-container,[data-latex],[data-tex],canvas,img,video,audio,iframe,[role=img],svg:has(text),svg[aria-label],svg:has(circle),[dir=auto]";
   const anchors = [messages,bubble,tools,leaf,".sr-only","[data-message-author]"].join(",");
   let known = new WeakMap();
   const boundaries = [user,assistant,box,bubble].join(",");

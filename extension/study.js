@@ -16,7 +16,7 @@
   let latestSource;
   let needsIndex = true;
   const changes = new MutationObserver(records => {
-    if (pending || passage || ui.panel.hidden || document.hidden) return;
+    if (pending || passage || ui.panel.hidden || document.hidden || marginCharts.isLive()) return;
     let update = false;
     for (const r of records) {
       const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
@@ -52,7 +52,7 @@
   }
 
   function syncLatest(reindex = true) {
-    if (location.pathname !== path || pending || passage || ui.panel.hidden || offerLatest) return;
+    if (location.pathname !== path || pending || passage || ui.panel.hidden || offerLatest || marginCharts.isLive()) return;
     const source = reindex || !latestSource?.isConnected ? marginTranscript.latestNode() : latestSource;
     needsIndex = false;
     latestSource = source;
@@ -65,7 +65,8 @@
       }
       return;
     }
-    if (text === latestText || text === lastReply) return;
+    if ((text === latestText || text === lastReply) &&
+        !(latestPreview && marginCharts.changed(marginCharts.visuals(latestPreview), preview.visuals))) return;
     const first = !latestPreview;
     if (first) {
       latestPreview = ui.addTurn("");
@@ -78,6 +79,11 @@
     latestText = lastReply = text;
     if (first) refresh();
   }
+
+  marginCharts.onRefresh = (element, text) => {
+    if (element === latestPreview) latestText = text;
+    if (element === ui.thread.querySelector("section:last-of-type .answer")) lastReply = text;
+  };
 
   const voice = createStudyVoice({
     mic: ui.mic,
@@ -151,6 +157,7 @@
   }
 
   function reset() {
+    marginCharts.close(false);
     stopPreview();
     removePreview();
     offerLatest = false;
@@ -217,7 +224,7 @@
 
   function captureSelection(final) {
     checkPath();
-    if (pending) return;
+    if (pending || !ui.plotViewer.hidden) return;
     const current = reading.selectedPassage();
     if (!current) {
       if (!document.getSelection()?.isCollapsed) forgetSelection();
@@ -242,7 +249,7 @@
   }
   // Capture before the site's selection menu handles mouseup or takes focus.
   window.addEventListener("pointerdown", event => {
-    if (event.target === ui.host || event.button !== 0) return;
+    if (event.target === ui.host || !ui.plotViewer.hidden || event.button !== 0) return;
     forgetSelection();
     selecting = true;
   }, true);
@@ -305,7 +312,7 @@
     forgetSelection();
     ui.manualText.value = "";
     ui.quote.classList.toggle("rich", Boolean(item.formatted));
-    if (item.formatted) ui.quote.replaceChildren(item.formatted.fragment.cloneNode(true));
+    if (item.formatted) ui.quote.replaceChildren(marginCharts.copy(item.formatted.fragment));
     else ui.quote.textContent = passage.quote;
     showQuote(true);
     ui.source.scrollTop = 0;
@@ -349,6 +356,7 @@
     refresh();
   });
   function close() {
+    marginCharts.close(false);
     stopPreview();
     reading.release();
     dismissPopup();
@@ -491,7 +499,7 @@
     respond(true);
   });
   window.addEventListener("keydown", event => {
-    if (!event.isTrusted || event.isComposing || event.defaultPrevented) return;
+    if (!event.isTrusted || event.isComposing || event.defaultPrevented || !ui.plotViewer.hidden) return;
     checkPath();
     const target = event.composedPath()[0];
     if (event.key === "Escape" && !ui.panel.hidden) {

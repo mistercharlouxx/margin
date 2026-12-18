@@ -47,3 +47,23 @@ html[data-margin-study="bottom"] #web-mobile-root main {
   background-color: rgba(239, 190, 48, .29);
   color: inherit;
 }
+
+/* Only the original chart being inspected is promoted to the top layer. */
+[data-margin-live-plot]:popover-open {
+  position: fixed !important;
+  inset: var(--margin-plot-top) auto auto var(--margin-plot-left) !important;
+  box-sizing: border-box !important;
+  width: var(--margin-plot-width) !important;
+  height: var(--margin-plot-height) !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  border: none;
+  padding: 0;
+  color: inherit;
+  background-color: transparent;
+  transform-origin: top left !important;
+  transform: scale(var(--margin-plot-scale)) !important;
+  overflow: auto;
+  overscroll-behavior: contain;
+}

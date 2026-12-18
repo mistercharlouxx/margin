@@ -1,13 +1,13 @@
-Margin 2.6.0  ·  Study workspace for ChatGPT
+Margin 2.6.1  ·  Study workspace for ChatGPT
 
 Install or update in desktop Chrome
 
-1. Unzip Margin-2.6.0.zip. Keep the extracted folder on your laptop.
+1. Unzip Margin-2.6.1.zip. Keep the extracted folder on your laptop.
 2. Enter chrome://extensions in Chrome’s address bar.
 3. Turn on Developer mode, click Load unpacked and select the folder
    containing manifest.json. If an older Margin is installed, disable its
    card first so only one copy runs.
-4. Check that the enabled card says 2.6.0. Refresh your ChatGPT tab.
+4. Check that the enabled card says 2.6.1. Refresh your ChatGPT tab.
    On Mac, press Option + Shift + M to open Margin.
 
 Study in one tab
@@ -19,6 +19,11 @@ quote before sending. You can also ask a question without a passage.
 When you open Margin, the latest reply appears automatically. Scroll wide
 tables and code blocks sideways. Highlight an equation or table to include
 its notation and cell values in your question.
+
+Click a graph to enlarge it. Use 2× to zoom and Esc to go back.
+On supported plots, choose Open live chart to drag a point or change
+a setting on the original chart. If you see Open visualization, it
+opens ChatGPT’s own interactive view in this tab.
 
 When you send from Margin, ChatGPT adds the question and reply to the
 same conversation. Keep reading or scroll at your own pace. If the reply
@@ -95,7 +100,7 @@ Your data
 Send posts your selection and question in the current ChatGPT conversation.
 Margin can show local previews of images already loaded by the browser.
 Some images and interactive tools only have descriptions in the sidebar.
-Use the main conversation to interact with charts, media and widgets.
+Use the main conversation for any unavailable controls or media.
 Save or clear drafts in ChatGPT’s main composer before sending from Margin.
 If a reply is missing, check the last message before sending again.
 

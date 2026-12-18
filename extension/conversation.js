@@ -152,7 +152,7 @@
       return transcript.key(value) === expected || transcript.key(value.replace(/^You said:\s*/i, "")) === expected;
     };
     const oldCopies = before.filter(samePrompt).length;
-    let lastChange, timer, manual, matched = false, sawStop = false, output = "";
+    let lastChange, timer, manual, visuals, matched = false, sawStop = false, output = "";
 
     let revision = -1, reply, echo, nextUser = false;
     function poll(force = false) {
@@ -203,8 +203,10 @@
         if (changed && reply?.isConnected) {
           const preview = transcript.preview(reply);
           const text = preview.text;
-          if (text && (force || text !== output) && !/^(?:thinking|working|loading|generating)[. …]*$/i.test(text)) {
+          if (text && (force || text !== output || marginCharts.changed(visuals, preview.visuals)) &&
+              !/^(?:thinking|working|loading|generating)[. …]*$/i.test(text)) {
             output = text;
+            visuals = preview.visuals;
             lastChange = now;
             update(preview);
           }
